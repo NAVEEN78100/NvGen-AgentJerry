@@ -132,7 +132,19 @@ def current_user(
     user = db.get(User, payload.get("sub"))
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account not found.")
+    if user.active is False:  # takes effect on the next request, not when the token expires
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account was deactivated. Ask a workspace admin.")
     return user
+
+
+def allow(key: str, limit: int, window_s: float) -> bool:
+    """Count one attempt against `key`; False once `limit` is reached in the window."""
+    with _hits_lock:
+        hits = _recent(key, window_s)
+        if len(hits) >= limit:
+            return False
+        hits.append(time.monotonic())
+        return True
 
 
 def require_admin(user: User = Depends(current_user)) -> User:

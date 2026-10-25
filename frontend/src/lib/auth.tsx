@@ -7,6 +7,7 @@ interface AuthState {
   engine: { provider: string; model: string | null; enabled: boolean } | null
   loading: boolean
   login: (email: string, password: string) => Promise<void>
+  signInWithToken: (token: string) => Promise<void>
   logout: () => void
 }
 
@@ -38,9 +39,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setToken(r.token)
     await load()
   }
+  const signInWithToken = async (token: string) => { setToken(token); await load() }
   const logout = () => { setToken(null); setUser(null); setOrg(null) }
 
-  return <Ctx.Provider value={{ user, org, engine, loading, login, logout }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ user, org, engine, loading, login, signInWithToken, logout }}>{children}</Ctx.Provider>
 }
 
 export function useAuth() {

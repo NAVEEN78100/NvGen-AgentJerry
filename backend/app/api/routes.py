@@ -65,6 +65,8 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
         record_login_failure(email, ip)
         raise HTTPException(401, "That email and password don’t match an account.")
     clear_login_failures(email)
+    if u.active is False:
+        raise HTTPException(403, "This account was deactivated. Ask a workspace admin to turn it back on.")
     org = db.get(Organization, u.org_id)
     audit(db, u.org_id, u.name, "auth.login", "user", u.id, "Signed in")
     db.commit()

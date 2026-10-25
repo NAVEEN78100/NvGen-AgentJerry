@@ -59,6 +59,8 @@ Show the **Memory** tab with **Forget**.
 
 ## 8. Team, insights, quality (1 min)
 - **Team**: Arun (finance) built the invoice agent; Naveen approves it. Signed in as Arun, the approval is read-only: "assigned to Naveen".
+  - **Invite someone**: in sandbox mode the invite link appears to copy; open it in a private window, set a password, and they're in. **Deactivate** moves their waiting approvals to you.
+  - On the sign-in page, **Forgot password?** emails a single-use link (in sandbox mode it's printed in the server window).
 - **Insights**: the funnel (reviewed → approved → sent → replied → interested), per-agent rates, and suggestions you can apply with one click.
 - **Engine quality**: 98.6% field accuracy on 20 instructions frozen before they were ever scored; the one miss is shown openly. The tuning set is 70 instructions, including Indian English ("kindly", "revert", "do the needful").
 - Press **Ctrl+K** anywhere: jump to pages and agents, or type a task to build it.

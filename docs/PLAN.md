@@ -34,7 +34,8 @@ Describe ─▶ Understand ─▶ Clarify ─▶ Plan ─▶ Validate ─▶ Tes
 
 ### M1. Authentication & workspace ✅
 JWT sign-in, organisations (multi-tenant `org_id` on every query), roles (admin/member), PBKDF2 password hashing. Admin-only settings.
-*Next:* invitations, SSO (Google/Microsoft), approver role. ⬜
+- **Self-service accounts ✅:** email invites (single-use link, 7 days; the person sets their own name and password), forgot password (single-use link, 30 minutes; the same answer whether or not the email has an account, capped at 3 requests an hour), deactivating a member (signed out on the next request, history kept, their waiting approvals and approver roles move to the admin who deactivated them; can be turned back on). Only a hash of each link is stored. In sandbox mode the invite link is shown to the admin, and a reset link is written to the server window (never in production).
+*Next:* Google sign-in (needs a Google OAuth client), session list. ⬜
 
 ### M2. Agent Studio: requirement understanding ✅
 - Parses an instruction into: purpose, entity, trigger (day/time/frequency), data source, filter word, approval intent, tone, recipient, sign-off, "mention X" requests.
@@ -167,7 +168,7 @@ Safety policy, email delivery, AI engine status, tool catalogue, reset demo work
 | 3b. Closing the loop | Replies, sequences, do-not-contact, write-back, file versions, event trigger | ✅ |
 | 3c. Team & quality | Team, approver routing, four-eyes, insights, health guard, recipes, evaluation | ✅ |
 | 4. Real integrations | Gmail/Outlook OAuth send + inbox, Google Sheets read/write | ⬜ next |
-| 5. Team features | Email invites, SSO, granular roles | ⬜ |
+| 5. Team features | Email invites ✅, password reset ✅, deactivation ✅; SSO, granular roles ⬜ | 🟡 |
 | 6. Scale | PostgreSQL + pgvector, Celery workers, rate limits, observability | ⬜ |
 | 7. Intelligence | Evaluation set, proactive suggestions, analytics-driven tuning | ⬜ |
 

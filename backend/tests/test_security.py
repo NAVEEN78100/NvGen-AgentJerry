@@ -55,6 +55,7 @@ def _first_org_ids(client, auth):
         mem = db.scalars(select(M.MemoryEntry).join(M.Agent, M.Agent.id == M.MemoryEntry.agent_id)
                          .where(M.Agent.org_id == org_id)).first()
         ids["entry_id"] = str(mem.id) if mem else "0"
+        ids["token"] = "guessed-not-issued-token"  # invite/reset links: a guess must be refused
     return ids
 
 
@@ -69,6 +70,8 @@ BODIES = {
     ("POST", "/api/replies/{rid}/respond"): {"subject": "Re: hello", "body": "hello"},
     ("POST", "/api/replies/{rid}/status"): {"status": "done"},
     ("PATCH", "/api/team/{member_id}"): {"role": "member"},
+    ("POST", "/api/auth/invite/{token}"): {"name": "Eve Other", "password": "lantern-river-77"},
+    ("POST", "/api/auth/reset/{token}"): {"password": "lantern-river-77"},
 }
 PUBLIC = {"/api/samples/{name}"}  # shared demo files, not workspace data
 

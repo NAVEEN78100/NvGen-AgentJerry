@@ -49,6 +49,9 @@ STEP_PACING_MS = int(os.getenv("AGENTJERRY_STEP_PACING_MS", "550"))
 
 # Estimated manual minutes saved per processed item (used for the dashboard
 # "time saved" estimate; shown in the UI as an estimate).
+# Address people open invite and reset links at (no trailing slash).
+PUBLIC_URL = os.getenv("AGENTJERRY_PUBLIC_URL", "http://localhost:8000").rstrip("/")
+
 MINUTES_SAVED_PER_ITEM = float(os.getenv("AGENTJERRY_MINUTES_PER_ITEM", "6"))
 
 SCHEDULER_ENABLED = os.getenv("AGENTJERRY_SCHEDULER", "1") == "1"

@@ -18,7 +18,8 @@ def iso(dt) -> str | None:
 
 
 def user_out(u: User) -> dict[str, Any]:
-    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "title": u.title}
+    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "title": u.title,
+            "active": u.active is not False, "invited": not u.password_hash}
 
 
 def agent_brief(a: Agent, stats: dict | None = None) -> dict[str, Any]:

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { Spinner } from './components/ui'
 import { useAuth } from './lib/auth'
+import { AcceptInvite, ResetPassword } from './pages/AccountLinks'
 import { Activity } from './pages/Activity'
 import { AgentDetail } from './pages/AgentDetail'
 import { Agents } from './pages/Agents'
@@ -25,10 +26,15 @@ import { SwipeReview } from './pages/SwipeReview'
 export default function App() {
   const { user, loading } = useAuth()
   if (loading) return <div className="min-h-screen grid place-items-center"><Spinner className="h-6 w-6 text-ink-3" /></div>
-  if (!user) return <Routes><Route path="*" element={<Login />} /></Routes>
+  const linkRoutes = [
+    <Route key="invite" path="/invite/:token" element={<AcceptInvite />} />,
+    <Route key="reset" path="/reset/:token" element={<ResetPassword />} />,
+  ]
+  if (!user) return <Routes>{linkRoutes}<Route path="*" element={<Login />} /></Routes>
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
+      {linkRoutes}
       <Route path="approvals/:approvalId/swipe" element={<SwipeReview />} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />

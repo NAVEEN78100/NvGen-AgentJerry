@@ -1,4 +1,4 @@
-import { Copy, KeyRound, UserPlus, Users } from 'lucide-react'
+import { Copy, KeyRound, Mail, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ErrorNote, Modal, PageHeader, Skeleton, Spinner } from '../components/ui'
@@ -9,31 +9,40 @@ import { useApi } from '../lib/hooks'
 
 type Member = {
   id: string; name: string; email: string; role: string; title: string; agents_built: number; approves_for: string[]
-  approvals_decided: number; approvals_pending: number; joined_at: string; is_me: boolean
+  approvals_decided: number; approvals_pending: number; joined_at: string; is_me: boolean; active: boolean; invited: boolean
 }
 
-function Avatar({ name }: { name: string }) {
-  return <span className="h-10 w-10 rounded-full bg-brand text-white grid place-items-center text-sm font-bold shrink-0">{name.split(' ').map(s => s[0]).slice(0, 2).join('')}</span>
+function Avatar({ name, dim }: { name: string; dim?: boolean }) {
+  return <span className={`h-10 w-10 rounded-full text-white grid place-items-center text-sm font-bold shrink-0 ${dim ? 'bg-ink-3' : 'bg-brand'}`}>{name.split(' ').map(s => s[0]).slice(0, 2).join('').toUpperCase()}</span>
 }
 
 export function Team() {
   const { user } = useAuth()
   const admin = user?.role === 'admin'
   const team = useApi<Member[]>('/team')
-  const [adding, setAdding] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [form, setForm] = useState({ name: '', email: '', title: '', role: 'member' })
-  const [created, setCreated] = useState<{ name: string; email: string; temporary_password: string } | null>(null)
+  const [sent, setSent] = useState<{ name: string; email: string; emailed: boolean; invite_link?: string } | null>(null)
+  const [confirm, setConfirm] = useState<Member | null>(null)
   const [busy, setBusy] = useState(false)
   const [pw, setPw] = useState({ current: '', new: '' })
 
-  const add = async () => {
+  const invite = async () => {
     setBusy(true)
-    try { const r = await api('/team', { body: form }); setCreated(r); setAdding(false); setForm({ name: '', email: '', title: '', role: 'member' }); team.reload() }
+    try { const r = await api('/team/invite', { body: form }); setSent(r); setInviting(false); setForm({ name: '', email: '', title: '', role: 'member' }); team.reload() }
     catch (e: any) { toast.error(e.message) } finally { setBusy(false) }
   }
   const setRole = async (m: Member, role: string) => {
     try { await api(`/team/${m.id}`, { method: 'PATCH', body: { role } }); toast.success(`${m.name} is now ${role === 'admin' ? 'an admin' : 'a member'}`); team.reload() }
     catch (e: any) { toast.error(e.message); team.reload() }
+  }
+  const setActive = async (m: Member, active: boolean) => {
+    setBusy(true)
+    try {
+      const r = await api(`/team/${m.id}/${active ? 'activate' : 'deactivate'}`, { method: 'POST' })
+      toast.success(active ? `${m.name} can sign in again` : `${m.name} was deactivated${r.approvals_moved ? `; ${r.approvals_moved} approval${r.approvals_moved === 1 ? '' : 's'} moved to you` : ''}`)
+      setConfirm(null); team.reload()
+    } catch (e: any) { toast.error(e.message) } finally { setBusy(false) }
   }
   const changePw = async () => {
     setBusy(true)
@@ -44,16 +53,21 @@ export function Team() {
   return (
     <div className="max-w-[960px]">
       <PageHeader title="Team" subtitle="Who builds agents and who approves what they send. Assign an approver on any agent; turn on the four-eyes rule in Settings to require a second person."
-        actions={admin && <button className="btn-primary" onClick={() => setAdding(true)}><UserPlus className="h-4 w-4" />Add member</button>} />
+        actions={admin && <button className="btn-primary" onClick={() => setInviting(true)}><UserPlus className="h-4 w-4" />Invite someone</button>} />
       {team.error && <ErrorNote message={team.error} onRetry={team.reload} />}
       {!team.data && !team.error && <Skeleton className="h-64" />}
       <div className="card divide-y divide-line">
         {team.data?.map(m => (
-          <div key={m.id} className="flex flex-wrap items-center gap-4 p-4">
-            <Avatar name={m.name} />
+          <div key={m.id} className={`flex flex-wrap items-center gap-4 p-4 ${m.active ? '' : 'bg-paper/70'}`}>
+            <Avatar name={m.name} dim={!m.active || m.invited} />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2"><span className="text-[14.5px] font-semibold">{m.name}</span>{m.is_me && <span className="text-2xs font-semibold text-ink-3">You</span>}</div>
-              <div className="text-xs text-ink-2">{m.title || '—'} · {m.email} · joined {timeAgo(m.joined_at)}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`text-[14.5px] font-semibold ${m.active ? '' : 'text-ink-3'}`}>{m.name}</span>
+                {m.is_me && <span className="text-2xs font-semibold text-ink-3">You</span>}
+                {m.invited && m.active && <span className="text-2xs font-semibold text-f-trigger bg-f-triggerbg h-5 px-1.5 rounded inline-flex items-center">Invited, not joined yet</span>}
+                {!m.active && <span className="text-2xs font-semibold text-ink-2 bg-line h-5 px-1.5 rounded inline-flex items-center">Deactivated</span>}
+              </div>
+              <div className="text-xs text-ink-2">{m.title || '—'} · {m.email} · {m.invited ? 'invited' : 'joined'} {timeAgo(m.joined_at)}</div>
               {!!m.approves_for.length && <div className="mt-1 text-xs text-ink-2">Approves: <span className="text-ink">{m.approves_for.join(', ')}</span></div>}
             </div>
             <div className="flex gap-5 text-center text-xs text-ink-3">
@@ -62,42 +76,60 @@ export function Team() {
               <div><div className={`font-display text-[18px] font-semibold tabular ${m.approvals_pending ? 'text-f-approval' : 'text-ink'}`}>{m.approvals_pending}</div>waiting</div>
             </div>
             {admin ? (
-              <select aria-label={`Role for ${m.name}`} className="input h-9 w-[120px]" value={m.role} onChange={e => setRole(m, e.target.value)}>
-                <option value="admin">Admin</option><option value="member">Member</option>
-              </select>
+              <div className="flex items-center gap-2">
+                <select aria-label={`Role for ${m.name}`} className="input h-9 w-[120px]" value={m.role} disabled={!m.active} onChange={e => setRole(m, e.target.value)}>
+                  <option value="admin">Admin</option><option value="member">Member</option>
+                </select>
+                {!m.is_me && (m.active
+                  ? <button className="btn-ghost btn-sm" onClick={() => setConfirm(m)}>Deactivate</button>
+                  : <button className="btn-secondary btn-sm" disabled={busy} onClick={() => setActive(m, true)}>Turn back on</button>)}
+              </div>
             ) : <span className="text-xs font-semibold text-ink-2 w-[120px] text-right">{m.role === 'admin' ? 'Admin' : 'Member'}</span>}
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs text-ink-3"><b>Admins</b> change safety policy, email delivery and the team, and can approve anything. <b>Members</b> build agents and approve what’s assigned to them.</p>
+      <p className="mt-3 text-xs text-ink-3"><b>Admins</b> change safety policy, email delivery and the team, and can approve anything. <b>Members</b> build agents and approve what’s assigned to them. Deactivated people keep their history but can’t sign in.</p>
 
       <section className="card p-5 mt-6 max-w-[520px]">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold"><KeyRound className="h-4 w-4 text-ink-2" />Change your password</h2>
         <form className="mt-3 grid gap-3" onSubmit={e => { e.preventDefault(); changePw() }}>
           <div><label className="label" htmlFor="cur">Current password</label><input id="cur" type="password" className="input" value={pw.current} onChange={e => setPw(p => ({ ...p, current: e.target.value }))} required autoComplete="current-password" /></div>
-          <div><label className="label" htmlFor="new">New password</label><input id="new" type="password" className="input" minLength={8} value={pw.new} onChange={e => setPw(p => ({ ...p, new: e.target.value }))} required autoComplete="new-password" /><p className="mt-1 text-xs text-ink-3">At least 8 characters.</p></div>
-          <div><button className="btn-secondary" disabled={busy || pw.new.length < 8}>Change password</button></div>
+          <div><label className="label" htmlFor="new">New password</label><input id="new" type="password" className="input" minLength={10} value={pw.new} onChange={e => setPw(p => ({ ...p, new: e.target.value }))} required autoComplete="new-password" /><p className="mt-1 text-xs text-ink-3">At least 10 characters, and not a common password.</p></div>
+          <div><button className="btn-secondary" disabled={busy || pw.new.length < 10}>Change password</button></div>
         </form>
       </section>
 
-      <Modal open={adding} onClose={() => setAdding(false)} title="Add a team member"
-        footer={<><button className="btn-ghost" onClick={() => setAdding(false)}>Cancel</button><button className="btn-primary" onClick={add} disabled={busy || !form.name || !form.email}>{busy && <Spinner />}Add member</button></>}>
+      <Modal open={inviting} onClose={() => setInviting(false)} title="Invite someone"
+        footer={<><button className="btn-ghost" onClick={() => setInviting(false)}>Cancel</button><button className="btn-primary" onClick={invite} disabled={busy || !form.email}>{busy && <Spinner />}Send invite</button></>}>
         <div className="grid gap-3">
-          {([['name', 'Full name', 'Divya Nair'], ['email', 'Work email', 'divya@brightpath.example'], ['title', 'Job title', 'Sales Executive']] as const).map(([k, l, ph]) => (
+          {([['email', 'Work email', 'divya@brightpath.example'], ['name', 'Name (optional)', 'Divya Nair'], ['title', 'Job title (optional)', 'Sales Executive']] as const).map(([k, l, ph]) => (
             <div key={k}><label className="label" htmlFor={k}>{l}</label><input id={k} className="input" placeholder={ph} value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} /></div>
           ))}
           <div><label className="label" htmlFor="role">Role</label><select id="role" className="input" value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))}><option value="member">Member</option><option value="admin">Admin</option></select></div>
+          <p className="text-xs text-ink-3">They get a link to set their own password. It works once, for 7 days.</p>
         </div>
       </Modal>
-      <Modal open={!!created} onClose={() => setCreated(null)} title={`${created?.name} can sign in now`} footer={<button className="btn-primary" onClick={() => setCreated(null)}>Done</button>}>
-        <p className="text-[14px]">Share these sign-in details. The temporary password is shown only once.</p>
-        <div className="mt-3 rounded-lg bg-paper border border-line p-3 text-[13px] space-y-1">
-          <div><span className="text-ink-3">Email</span> <b>{created?.email}</b></div>
-          <div className="flex items-center gap-2"><span className="text-ink-3">Password</span> <code className="font-semibold">{created?.temporary_password}</code>
-            <button className="btn-ghost btn-sm !px-2" aria-label="Copy password" onClick={() => { navigator.clipboard?.writeText(created?.temporary_password || ''); toast('Copied') }}><Copy className="h-3.5 w-3.5" /></button></div>
-        </div>
+
+      <Modal open={!!sent} onClose={() => setSent(null)} title={sent?.emailed ? `Invite sent to ${sent?.email}` : `Invite ready for ${sent?.name}`} footer={<button className="btn-primary" onClick={() => setSent(null)}>Done</button>}>
+        {sent?.emailed ? (
+          <p className="flex items-start gap-2 text-[14px]"><Mail className="h-4 w-4 mt-0.5 text-f-action shrink-0" />They’ll get an email with a link to set their password and join.</p>
+        ) : (
+          <>
+            <p className="text-[14px]">Email delivery is in sandbox mode, so nothing was emailed. Send them this link yourself. It works once, for 7 days.</p>
+            <div className="mt-3 flex items-center gap-2 rounded-lg bg-paper border border-line p-3">
+              <code className="flex-1 min-w-0 truncate text-xs">{sent?.invite_link}</code>
+              <button className="btn-ghost btn-sm !px-2" aria-label="Copy invite link" onClick={() => { navigator.clipboard?.writeText(sent?.invite_link || ''); toast('Copied') }}><Copy className="h-3.5 w-3.5" /></button>
+            </div>
+          </>
+        )}
       </Modal>
-      {team.data && team.data.length === 1 && <div className="mt-4 text-[13px] text-ink-2 flex items-center gap-2"><Users className="h-4 w-4" />Add a colleague to route approvals to them.</div>}
+
+      <Modal open={!!confirm} onClose={() => setConfirm(null)} title={`Deactivate ${confirm?.name}?`}
+        footer={<><button className="btn-ghost" onClick={() => setConfirm(null)}>Cancel</button><button className="btn-danger" disabled={busy} onClick={() => confirm && setActive(confirm, false)}>{busy && <Spinner />}Deactivate</button></>}>
+        <p className="text-[14px]">They’re signed out right away and can’t sign in. Their agents, runs and decisions stay in the history.
+          {confirm?.approvals_pending ? <> Their <b>{confirm.approvals_pending} waiting approval{confirm.approvals_pending === 1 ? '' : 's'}</b> move to you.</> : null} You can turn them back on later.</p>
+      </Modal>
+      {team.data && team.data.length === 1 && <div className="mt-4 text-[13px] text-ink-2 flex items-center gap-2"><Users className="h-4 w-4" />Invite a colleague to route approvals to them.</div>}
     </div>
   )
 }
