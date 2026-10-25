@@ -375,6 +375,42 @@ def run_get(run_id: str, user: User = Depends(current_user), db: Session = Depen
     return S.execution_out(ex, a.name if a else None, logs, ap.id if ap else None)
 
 
+STREAM_END = ("completed", "failed", "cancelled", "awaiting_approval")
+
+
+@router.get("/runs/{run_id}/events")
+def run_events(run_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Live progress as server-sent events: one event each time the run changes, ending when
+    it finishes or waits for approval. The run screen falls back to polling if this drops."""
+    import json
+    import time as _time
+    from fastapi.responses import StreamingResponse
+    from ..db import SessionLocal
+    ex = db.get(Execution, run_id)
+    if not ex or ex.org_id != user.org_id:
+        raise HTTPException(404, "Run not found.")
+    user_id = user.id
+
+    def stream():
+        last, last_sent, started = None, _time.monotonic(), _time.monotonic()
+        while _time.monotonic() - started < 15 * 60:
+            with SessionLocal() as s:
+                snap = run_get(run_id, s.get(User, user_id), s)
+            body = json.dumps(snap, default=str)
+            if body != last:
+                last, last_sent = body, _time.monotonic()
+                yield f"data: {body}\n\n"
+                if snap["status"] in STREAM_END:
+                    return
+            elif _time.monotonic() - last_sent > 15:
+                last_sent = _time.monotonic()
+                yield ": still running\n\n"  # keeps proxies from closing a quiet stream
+            _time.sleep(0.3)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @router.post("/runs/{run_id}/cancel")
 def run_cancel(run_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     ex = db.get(Execution, run_id)

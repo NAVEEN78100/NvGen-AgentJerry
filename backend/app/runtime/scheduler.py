@@ -71,7 +71,9 @@ def start() -> None:
     from .inbox import sync_all
     _scheduler.add_job(sync_all, "interval", minutes=INBOX_SYNC_MINUTES, id="inbox-sync", replace_existing=True,
                        max_instances=1, coalesce=True)
-    from . import housekeeping
+    from . import digest, housekeeping
+    _scheduler.add_job(digest.send_all, CronTrigger(hour=9, minute=0, timezone=TZ), id="digest",
+                       replace_existing=True, misfire_grace_time=3 * 3600, coalesce=True)
     _scheduler.add_job(housekeeping.run, CronTrigger(hour=3, minute=0, timezone=TZ), id="housekeeping",
                        replace_existing=True, misfire_grace_time=6 * 3600, coalesce=True)
     with session_scope() as db:

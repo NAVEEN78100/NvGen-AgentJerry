@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Hourglass, Radio, RotateCcw, Square, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { DraftCard } from '../components/DraftCard'
@@ -10,7 +10,7 @@ import { ErrorNote, Modal, ModeTag, RunStatusPill, Skeleton, Spinner } from '../
 import { api } from '../lib/api'
 import { BG, CATEGORY_FIELD, HEX } from '../lib/fields'
 import { dateTime, duration, timeAgo } from '../lib/format'
-import { useApi } from '../lib/hooks'
+import { useApi, useEventStream } from '../lib/hooks'
 import type { Agent, Draft, Run, RunLog } from '../lib/types'
 
 const ACTIVE = ['queued', 'running']
@@ -141,7 +141,14 @@ function StepRow({ log, isLast, onPreview }: { log: RunLog; isLast: boolean; onP
 export function RunView() {
   const { agentId, runId } = useParams()
   const nav = useNavigate()
-  const run = useApi<Run>(`/runs/${runId}`, { poll: d => (!d || ACTIVE.includes(d.status) ? 500 : d.status === 'awaiting_approval' ? 4000 : false) })
+  const streamingRef = useRef(false)
+  // live updates stream from the server; polling slows to a heartbeat while the stream is up
+  const run = useApi<Run>(`/runs/${runId}`, { poll: d => (!d || ACTIVE.includes(d.status) ? (streamingRef.current ? 3000 : 500) : d.status === 'awaiting_approval' ? 4000 : false) })
+  const [follow, setFollow] = useState(true)
+  streamingRef.current = useEventStream<Run>(follow && runId ? `/runs/${runId}/events` : null, d => {
+    run.setData(d)
+    if (!ACTIVE.includes(d.status)) setFollow(false)
+  })
   const agent = useApi<Agent>(`/agents/${agentId}`)
   const [preview, setPreview] = useState<Draft[] | null>(null)
   const [busy, setBusy] = useState<string | null>(null)

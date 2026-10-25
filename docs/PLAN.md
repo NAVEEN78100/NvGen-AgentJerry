@@ -72,6 +72,8 @@ Nine deterministic checks:
 A failing workflow cannot be tested or run.
 
 ### M6. Execution controller ✅
+**Reliability ✅:** on start, runs a crash or restart left queued or running resume from the step they were on (sends check their idempotency key, memory writes are upserts), with a notice and an audit entry; verified by killing a server mid-run and restarting it. The run screen follows live progress over server-sent events (`/api/runs/{id}/events`), with polling slowed to a heartbeat and kept as the fallback. Multi-worker queues (Redis) remain future work; `recover_interrupted(older_than=...)` is ready for them.
+**Daily summary email ✅:** 9 AM, opt-in per person (Team page): approvals waiting for them, interested replies and failed runs from the last day; skipped when there is nothing to report or delivery is sandbox; "Send me one now".
 Thread-pool runner; state is persisted after every step (resumable).
 - **Test mode:** real data and real drafts, with sending and memory writes simulated.
 - **Live mode:** pauses at the approval gate and resumes after the decision.

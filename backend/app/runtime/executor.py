@@ -112,6 +112,35 @@ def resume(execution_id: str) -> None:
     submit(execution_id, idx)
 
 
+def recover_interrupted(older_than: timedelta | None = None) -> list[str]:
+    """Resume runs a crash or restart left 'queued' or 'running', from the step they
+    were on. Steps are safe to repeat: sends check their idempotency key and memory
+    writes are upserts, so nobody is emailed twice. With `older_than`, only runs
+    untouched for that long are picked up (for when several workers share a database)."""
+    resumed = []
+    with session_scope() as db:
+        q = select(Execution).where(Execution.status.in_(("queued", "running")))
+        for ex in db.scalars(q).all():
+            if older_than and _aware(ex.started_at) and _aware(ex.started_at) > _now() - older_than:
+                continue
+            idx = int((ex.context or {}).get("step_index", 0))
+            for lg in db.scalars(select(ExecutionLog).where(ExecutionLog.execution_id == ex.id,
+                                                            ExecutionLog.step_index >= idx)):
+                if lg.status == "running":
+                    lg.status, lg.message = "pending", "Interrupted by a restart; running again."
+            ex.status = "queued"
+            notify(db, ex.org_id, "info", "A run picked up where it left off",
+                   "The server restarted during a run, so it resumed from the step it was on. Nothing was sent twice.",
+                   f"/agents/{ex.agent_id}/runs/{ex.id}")
+            audit(db, ex.org_id, "AgentJerry", "run.resumed", "execution", ex.id, f"Resumed at step {idx + 1} after a restart")
+            resumed.append((ex.id, idx))
+    for execution_id, idx in resumed:
+        submit(execution_id, idx)
+    if resumed:
+        log.info("resumed %d interrupted run(s)", len(resumed))
+    return [r[0] for r in resumed]
+
+
 def _lock(execution_id: str) -> threading.Lock:
     return _locks.setdefault(execution_id, threading.Lock())
 

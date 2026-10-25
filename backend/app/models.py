@@ -42,6 +42,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(300))
     # deactivated members keep their history but can't sign in
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # personal preferences, e.g. {"email_digest": true}
+    prefs: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

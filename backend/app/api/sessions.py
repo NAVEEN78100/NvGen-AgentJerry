@@ -6,6 +6,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -38,6 +39,44 @@ def revoke_all(db: Session, user_id: str, keep: str | None = None) -> int:
         if s.id != keep:
             s.revoked_at, n = datetime.now(timezone.utc), n + 1
     return n
+
+
+class PrefsIn(BaseModel):
+    email_digest: bool | None = None
+
+
+@router.get("/me/prefs")
+def prefs_get(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..runtime import digest
+    from ..tools.email_transport import smtp_config
+    org = db.get(Organization, user.org_id)
+    d = digest.build(db, user)
+    return {"email_digest": bool((user.prefs or {}).get("email_digest")),
+            "email_on": smtp_config(org.settings or {}) is not None,
+            "preview": {k: d[k] for k in ("pending", "interested", "failed", "text")}}
+
+
+@router.patch("/me/prefs")
+def prefs_patch(body: PrefsIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = dict(user.prefs or {})
+    p.update(body.model_dump(exclude_none=True))
+    user.prefs = p
+    db.commit()
+    return prefs_get(user, db)
+
+
+@router.post("/me/digest/send")
+def digest_send_now(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Send today's summary to me now, so people can see what it looks like."""
+    from ..runtime import digest
+    from ..tools.email_transport import DeliveryError
+    try:
+        r = digest.send_for(db, user, force=True)
+    except DeliveryError as exc:
+        raise HTTPException(502, f"The mail server refused the email: {exc}")
+    if r == "sandbox":
+        raise HTTPException(409, "Email delivery is in sandbox mode. An admin can turn on SMTP in Settings.")
+    return {"ok": True, "to": user.email}
 
 
 @router.post("/auth/refresh")

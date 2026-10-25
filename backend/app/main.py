@@ -32,6 +32,8 @@ async def lifespan(app: FastAPI):
     encrypt_stored_secrets()
     from .runtime import housekeeping
     housekeeping.run()
+    from .runtime.executor import recover_interrupted
+    recover_interrupted()
     if config.SEED_DEMO:
         from .seed import seed
         seed()

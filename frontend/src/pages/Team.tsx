@@ -1,4 +1,4 @@
-import { Copy, KeyRound, Laptop, Mail, UserPlus, Users } from 'lucide-react'
+import { BellRing, Copy, KeyRound, Laptop, Mail, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ErrorNote, Modal, PageHeader, Skeleton, Spinner } from '../components/ui'
@@ -26,6 +26,15 @@ export function Team() {
   const [confirm, setConfirm] = useState<Member | null>(null)
   const [busy, setBusy] = useState(false)
   const [pw, setPw] = useState({ current: '', new: '' })
+  const prefs = useApi<{ email_digest: boolean; email_on: boolean; preview: { pending: number; interested: number; failed: number } }>('/me/prefs')
+  const setDigest = async (on: boolean) => {
+    try { prefs.setData(await api('/me/prefs', { method: 'PATCH', body: { email_digest: on } })); toast.success(on ? 'You’ll get a summary at 9 AM on days with something to report' : 'Daily summary turned off') }
+    catch (e: any) { toast.error(e.message) }
+  }
+  const sendDigest = async () => {
+    try { const r = await api<{ to: string }>('/me/digest/send', { method: 'POST' }); toast.success(`Summary sent to ${r.to}`) }
+    catch (e: any) { toast.error(e.message) }
+  }
   const devices = useApi<{ id: string; device: string; ip: string; signed_in_at: string; last_used_at: string; current: boolean }[]>('/auth/sessions')
   const endDevice = async (id: string) => {
     try { await api(`/auth/sessions/${id}`, { method: 'DELETE' }); toast.success('Signed out that device'); devices.reload() }
@@ -107,6 +116,24 @@ export function Team() {
           <div><button className="btn-secondary" disabled={busy || pw.new.length < 10}>Change password</button></div>
         </form>
       </section>
+
+      {prefs.data && (
+        <section className="card p-5 mt-6 max-w-[720px]">
+          <div className="flex items-start gap-3">
+            <button role="switch" aria-checked={prefs.data.email_digest} aria-label="Daily summary email" onClick={() => setDigest(!prefs.data!.email_digest)}
+              className={`relative mt-0.5 h-6 w-11 rounded-full transition-colors shrink-0 ${prefs.data.email_digest ? 'bg-f-action' : 'bg-line-strong'}`}>
+              <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${prefs.data.email_digest ? 'translate-x-5' : ''}`} />
+            </button>
+            <div className="flex-1">
+              <h2 className="flex items-center gap-2 text-[15px] font-semibold"><BellRing className="h-4 w-4 text-ink-2" />Daily summary email</h2>
+              <p className="mt-0.5 text-[13px] text-ink-2">At 9 AM: approvals waiting for you, interested replies and failed runs from the last day. Skipped on days with nothing to report.
+                {' '}Right now: <b>{prefs.data.preview.pending}</b> waiting, <b>{prefs.data.preview.interested}</b> interested, <b>{prefs.data.preview.failed}</b> failed.</p>
+              {!prefs.data.email_on && <p className="mt-1 text-xs text-f-trigger">Email delivery is in sandbox mode, so summaries aren’t sent until an admin turns on SMTP in Settings.</p>}
+            </div>
+            {prefs.data.email_on && <button className="btn-secondary btn-sm" onClick={sendDigest}>Send me one now</button>}
+          </div>
+        </section>
+      )}
 
       <section className="card p-5 mt-6 max-w-[720px]">
         <div className="flex flex-wrap items-center gap-3">
