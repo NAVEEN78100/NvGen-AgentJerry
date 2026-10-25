@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { liveRunAwaitingApproval, resetWorkspace, signIn, watchConsole } from './helpers'
+import { liveRunAwaitingApproval, resetWorkspace, signIn, waitRun, watchConsole } from './helpers'
 
 async function approveAll(request: import('@playwright/test').APIRequestContext) {
   const live = await liveRunAwaitingApproval(request)
@@ -64,7 +64,7 @@ test('phone view: swipe to approve and reject, undo, then send', async ({ page, 
   await expect(page.getByText('All drafts decided')).toBeVisible()
   await page.getByRole('button', { name: 'Send 15 approved' }).click()
   await expect(page).toHaveURL(/\/runs\//)
-  const run = await (await request.get(`/api/runs/${live.runId}`, { headers: live.headers })).json()
+  const run = await waitRun(request, live.headers, live.runId)  // sending runs in the background
   expect(run.status).toBe('completed')
   expect(errors).toEqual([])
 })

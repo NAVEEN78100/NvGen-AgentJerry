@@ -52,7 +52,7 @@ def test_auto_pause_after_three_failures(client, auth):
 
 def test_engine_quality_regression(client, auth):
     r = client.get("/api/quality", headers=auth).json()
-    assert r["cases"] >= 70
+    assert r["cases"] >= 100
     assert r["field_accuracy"] >= 0.99, [c for c in r["results"] if not c["ok"]]
     purpose = next(f for f in r["per_field"] if f["field"] == "purpose")
     assert purpose["accuracy"] == 1.0

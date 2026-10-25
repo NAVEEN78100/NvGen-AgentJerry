@@ -171,7 +171,8 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
     entity_key = None
     filter_word = None
     ent_alt = "|".join(sorted((re.escape(k) for k in ENTITY_LEXICON), key=len, reverse=True))
-    m = re.search(rf"\b{FILTER_ADJ}\s+({ent_alt})(e?s)?\b", t)
+    # "a fresh leads list" describes the file, not who to target
+    m = re.search(rf"\b{FILTER_ADJ}\s+({ent_alt})(e?s)?\b(?!\s+(?:list|file|sheet|spreadsheet|tracker|export|workbook)\b)", t)
     if m:
         filter_word = m.group(1)
         entity_key = m.group(2)
@@ -181,7 +182,7 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
         if m:
             entity_key = m.group(3)
             _span(spans, m, "audience", "Who it targets", 0)
-        m2 = re.search(rf"\b(that are|which are|who are|marked( as)?|with status)\s+[\"']?{FILTER_ADJ}[\"']?", t)
+        m2 = re.search(rf"\b(that are|which are|who are|whose [a-z]+ (?:are|is)|marked( as)?|with status)\s+[\"']?{FILTER_ADJ}[\"']?", t)
         if m2:
             filter_word = m2.group(3)
             _span(spans, m2, "audience", "Who it targets")

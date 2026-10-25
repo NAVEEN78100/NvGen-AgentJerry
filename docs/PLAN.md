@@ -156,7 +156,8 @@ Safety policy, email delivery, AI engine status, tool catalogue, reset demo work
 | **Insights + suggestions** ✅ | Approval, edit and reply rates, funnel, weekly trend; one-click fixes | Done |
 | **Health guard** ✅ | Auto-pause after 3 failed live runs in a row | Done |
 | **Recipes: duplicate / export / import** ✅ | Share a working agent with a colleague or another workspace | Done |
-| **Evaluation harness** ✅ | Round 2: tuning set 70 (100%); a fresh held-out set of 20, frozen before it was scored: 98.6% of fields, 19/20 instructions | Done |
+| **Evaluation harness** ✅ | Tuning set 100 (100%, after two general rules: "whose X are Y" and "a fresh leads list" describing the file); held-out 20, frozen before it was scored: 98.6% of fields, 19/20 (its miss is left unfixed on purpose); clarification evaluation: 10 cases check the engine asks exactly what is missing | Done |
+| **Browser tests + accessibility** ✅ | Playwright: Section 11 flow through the real screens, replies, phone view, team; axe-core scan of 17 screens with no serious or critical issues (fixed: text and field-colour contrast to WCAG AA, a missing label, list and progress-bar ARIA); runs in CI with traces and screenshots | Done |
 | **CI** ✅ | GitHub Actions: backend tests, type check, frontend build, dependency audits (report-only for now) | Done |
 | **Command palette + onboarding checklist** ✅ | Faster navigation; first-time users see the next step | Done |
 | **Real inbox reading** ✅ (IMAP with an app password) | Replies from a real mailbox, threaded follow-ups, bounces | Done; Gmail/Outlook OAuth still next |

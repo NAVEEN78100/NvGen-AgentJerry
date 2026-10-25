@@ -125,5 +125,6 @@ cd backend && python -m pytest -q
 | `AGENTJERRY_INBOX_SYNC_MINUTES` | 5 | How often a connected mailbox is checked for replies |
 | `AGENTJERRY_STEP_PACING_MS` | 550 | Minimum visible step time in the UI; set to 0 in production |
 | `AGENTJERRY_TZ` | Asia/Kolkata | Scheduler timezone |
+| — | — | Browser tests: `cd frontend && npx playwright install chromium && npm run e2e` (set `PYTHON` if `python` isn't on PATH) |
 | `AGENTJERRY_BACKUPS` | 1 | Nightly 2 AM backup of the database and uploads (newest 14 kept); see docs/DEPLOY.md |
 | `AGENTJERRY_SEED` | 1 | Seeds the demo workspace on first start. With `0`, a new server opens on **Create your workspace** |
