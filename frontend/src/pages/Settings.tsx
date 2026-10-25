@@ -99,7 +99,7 @@ export function SettingsPage() {
         <div className="mt-4 flex items-center gap-3"><Toggle label="Use SMTP" checked={!!smtp.enabled} disabled={!admin} onChange={v => setSmtp(x => ({ ...x, enabled: v }))} /><span className="text-[13.5px] font-semibold">Deliver real email via SMTP</span></div>
         {smtp.enabled && (
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {([['host', 'SMTP host', 'smtp.gmail.com'], ['port', 'Port', '587'], ['username', 'Username', ''], ['password', 'Password or app password', ''], ['from_email', 'From address', 'sales@yourcompany.com'], ['from_name', 'From name', 'Priya at Brightpath']] as const).map(([k, l, ph]) => (
+            {([['host', 'SMTP host', 'smtp.gmail.com'], ['port', 'Port', '587'], ['username', 'Username', ''], ['password', 'Password or app password', ''], ['from_email', 'From address', 'sales@yourcompany.com'], ['from_name', 'From name', 'Naveen at Brightpath']] as const).map(([k, l, ph]) => (
               <div key={k}><label className="label" htmlFor={k}>{l}</label>
                 <input id={k} className="input" type={k === 'password' ? 'password' : k === 'port' ? 'number' : 'text'} placeholder={ph} value={(smtp as any)[k] ?? ''} disabled={!admin}
                   onChange={e => setSmtp(x => ({ ...x, [k]: k === 'port' ? Number(e.target.value) : e.target.value }))} /></div>

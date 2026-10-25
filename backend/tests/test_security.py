@@ -26,7 +26,7 @@ def _second_org_token(client):
 
 
 def _first_org_ids(client, auth):
-    """One real id per path parameter, all owned by Priya's workspace."""
+    """One real id per path parameter, all owned by Naveen's workspace."""
     from app.db import SessionLocal
     from app import models as M
     org_id = client.get("/api/auth/me", headers=auth).json()["org"]["id"]
@@ -93,7 +93,7 @@ def test_cross_org_access_is_refused_on_every_route(client, auth):
             assert r.status_code in (403, 404), f"{method} {path} as another org -> {r.status_code}: {r.text[:200]}"
             checked.append(f"{method} {path}")
     assert len(checked) >= 30, checked
-    # and Priya's data is still intact
+    # and Naveen's data is still intact
     assert client.get(f"/api/agents/{ids['agent_id']}", headers=auth).status_code == 200
 
 
@@ -142,7 +142,7 @@ def test_smtp_password_is_encrypted_and_never_returned(client, auth):
     from app.secret_box import PREFIX, decrypt
     r = client.patch("/api/settings", headers=auth, json={"smtp": {
         "enabled": False, "host": "smtp.example.com", "port": 587, "username": "u", "password": "s3cret-app-pass",
-        "from_email": "sales@brightpath.example", "from_name": "Priya"}})
+        "from_email": "sales@brightpath.example", "from_name": "Naveen"}})
     assert r.status_code == 200
     assert "s3cret-app-pass" not in r.text
     org_id = client.get("/api/auth/me", headers=auth).json()["org"]["id"]
@@ -153,7 +153,7 @@ def test_smtp_password_is_encrypted_and_never_returned(client, auth):
     # saving again with the mask keeps the same password, still encrypted once
     client.patch("/api/settings", headers=auth, json={"smtp": {
         "enabled": False, "host": "smtp.example.com", "port": 587, "username": "u", "password": "••••••••",
-        "from_email": "sales@brightpath.example", "from_name": "Priya"}})
+        "from_email": "sales@brightpath.example", "from_name": "Naveen"}})
     with SessionLocal() as db:
         assert decrypt(db.get(Organization, org_id).settings["smtp"]["password"]) == "s3cret-app-pass"
     # test email refuses while SMTP is off

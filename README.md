@@ -1,4 +1,4 @@
-# AgentJerry
+# NvGen-AgentJerry
 
 **A no-code AI agent builder for business automation.** A non-technical employee describes a repetitive task in plain words. AgentJerry turns it into a structured, validated, testable agent that runs on a schedule and never sends anything without a person's approval.
 
@@ -32,7 +32,7 @@ It also covers the work around the core loop:
 ## Quick start
 
 **Windows:** double-click `run.bat`. **macOS/Linux:** `./run.sh`.
-Then open http://localhost:8000 and sign in as `priya@brightpath.example` / `demo1234`.
+Then open http://localhost:8000 and sign in as `naveen@brightpath.example` / `demo1234`.
 
 Only Python 3.10+ is required. The built UI ships in `backend/static`.
 

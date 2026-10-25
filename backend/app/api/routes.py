@@ -726,8 +726,8 @@ def settings_test_email(user: User = Depends(require_admin), db: Session = Depen
     if not smtp_config(org.settings or {}):
         raise HTTPException(409, "Turn on SMTP and save a host and from address first.")
     try:
-        deliver(org.settings or {}, user.email, user.name, "AgentJerry test email",
-                f"Hi {user.name.split()[0]},\n\nThis is a test from AgentJerry. If you can read it, "
+        deliver(org.settings or {}, user.email, user.name, "NvGen-AgentJerry test email",
+                f"Hi {user.name.split()[0]},\n\nThis is a test from NvGen-AgentJerry. If you can read it, "
                 "email delivery for your workspace is working.\n\nAgentJerry")
     except DeliveryError as exc:
         raise HTTPException(502, f"The mail server refused the test email: {exc}")

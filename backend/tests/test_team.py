@@ -10,14 +10,14 @@ def test_approver_routing_and_four_eyes(client, auth):
     arun = _login(client, "arun@brightpath.example")
     team = client.get("/api/team", headers=auth).json()
     by = {m["email"]: m for m in team}
-    priya_id, arun_id = by["priya@brightpath.example"]["id"], by["arun@brightpath.example"]["id"]
-    assert "Daily overdue invoice reminders" in by["priya@brightpath.example"]["approves_for"]
+    naveen_id, arun_id = by["naveen@brightpath.example"]["id"], by["arun@brightpath.example"]["id"]
+    assert "Daily overdue invoice reminders" in by["naveen@brightpath.example"]["approves_for"]
 
-    # seeded finance approval: built by Arun, assigned to Priya
+    # seeded finance approval: built by Arun, assigned to Naveen
     pend = client.get("/api/approvals?status=pending", headers=arun).json()
     fin = next(p for p in pend if "payment reminders" in p["title"])
-    assert fin["assigned_to"]["id"] == priya_id and fin["can_decide"] is False
-    assert "assigned to Priya" in fin["blocked_reason"]
+    assert fin["assigned_to"]["id"] == naveen_id and fin["can_decide"] is False
+    assert "assigned to Naveen" in fin["blocked_reason"]
     assert all(p["id"] != fin["id"] for p in client.get("/api/approvals?status=pending&mine=true", headers=arun).json())
     ap = client.get(f"/api/approvals/{fin['id']}", headers=arun).json()
     r = client.post(f"/api/approvals/{fin['id']}/decide", headers=arun,
@@ -32,7 +32,7 @@ def test_approver_routing_and_four_eyes(client, auth):
     assert client.post("/api/auth/login", json={"email": "divya@brightpath.example",
                                                 "password": new["temporary_password"]}).status_code == 200
 
-    # four-eyes: Priya can't approve emails from an agent she built
+    # four-eyes: Naveen can't approve emails from an agent she built
     client.patch("/api/settings", headers=auth, json={"policy": {"four_eyes": True}})
     a = client.post("/api/studio", headers=auth, json={"prompt": "Every Monday at 9am, find shortlisted candidates in candidates.csv "
                                                        "and draft formal interview invitations for me to review."}).json()

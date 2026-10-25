@@ -61,7 +61,7 @@ def mailbox(client, auth, monkeypatch):
     FakeIMAP.messages, FakeIMAP.logins = {}, []
     r = client.patch("/api/settings", headers=auth, json={"smtp": {
         "enabled": True, "host": "smtp.example.com", "port": 587, "username": MAILBOX, "password": PASSWORD,
-        "from_email": MAILBOX, "from_name": "Priya", "read_replies": True}})
+        "from_email": MAILBOX, "from_name": "Naveen", "read_replies": True}})
     assert r.status_code == 200 and r.json()["smtp"]["read_replies"] is True
     yield FakeIMAP
     client.patch("/api/settings", headers=auth, json={"smtp": {"enabled": False, "read_replies": False}})
@@ -140,7 +140,7 @@ def test_sync_matches_replies_skips_noise_and_handles_bounces(client, auth, mail
 def test_refused_sign_in_is_reported_once(client, auth, mailbox):
     client.patch("/api/settings", headers=auth, json={"smtp": {
         "enabled": True, "host": "smtp.example.com", "port": 587, "username": MAILBOX, "password": "wrong-pass",
-        "from_email": MAILBOX, "from_name": "Priya", "read_replies": True}})
+        "from_email": MAILBOX, "from_name": "Naveen", "read_replies": True}})
     r = client.post("/api/mail/sync", headers=auth)
     assert r.status_code == 502 and "refused the sign-in" in r.json()["detail"]
     client.post("/api/mail/sync", headers=auth)
@@ -200,7 +200,7 @@ def test_sandbox_mode_never_reads_the_mailbox(client, auth, mailbox):
     from app.runtime import inbox
     client.patch("/api/settings", headers=auth, json={"smtp": {
         "enabled": False, "host": "smtp.example.com", "port": 587, "username": MAILBOX, "password": "••••••••",
-        "from_email": MAILBOX, "from_name": "Priya", "read_replies": True}})
+        "from_email": MAILBOX, "from_name": "Naveen", "read_replies": True}})
     assert client.post("/api/mail/sync", headers=auth).status_code == 409
     inbox.sync_all()  # the scheduled check skips it too
     assert mailbox.logins == []

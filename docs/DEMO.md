@@ -6,7 +6,7 @@
 The left panel cycles through example sentences, with each phrase highlighting itself.
 > "Employees know *what* to automate but not *how*. AgentJerry lets them say it in their own words."
 
-Sign in with the pre-filled demo account (Priya, Sales Lead).
+Sign in with the pre-filled demo account (Naveen, Sales Lead).
 
 ## 2. Home (30 s)
 Point out the red strip: **a finance agent already ran overnight and is waiting for approval**. Nothing is sent until a person decides. Mention the KPIs and the 7-day chart.
@@ -15,7 +15,7 @@ Point out the red strip: **a finance agent already ran overnight and is waiting 
 **Create agent** → click the example **Weekly lead follow-ups** (or type it) → **Build my agent**.
 - Watch the four stages: reading, checking for gaps, planning, safety checks.
 - The sentence lights up: *amber* = when, *blue* = data, *violet* = who, *green* = action, *rose* = safety. Hover a row in "Here's what I understood" and the matching words highlight.
-- Read the assumptions line: it picked `sales_leads.csv` and signs as Priya.
+- Read the assumptions line: it picked `sales_leads.csv` and signs as Naveen.
 - Right side: the 10-step workflow, coloured the same way. Click **Skip leads already contacted** to show the "why this step" reason.
 - Open **Validation**: 9 checks, including "Nothing is sent before it's written and checked."
 
@@ -58,7 +58,7 @@ Show the **Memory** tab with **Forget**.
 *Optional:* start from the example **Follow-up sequence that stops on reply**. After the live run, **Data files** shows `sales_leads.csv` at **version 2**, with the 15 leads marked "Contacted" and dated. The original version is still downloadable.
 
 ## 8. Team, insights, quality (1 min)
-- **Team**: Arun (finance) built the invoice agent; Priya approves it. Signed in as Arun, the approval is read-only: "assigned to Priya".
+- **Team**: Arun (finance) built the invoice agent; Naveen approves it. Signed in as Arun, the approval is read-only: "assigned to Naveen".
 - **Insights**: the funnel (reviewed → approved → sent → replied → interested), per-agent rates, and suggestions you can apply with one click.
 - **Engine quality**: 98.6% field accuracy on 20 instructions frozen before they were ever scored; the one miss is shown openly. The tuning set is 70 instructions, including Indian English ("kindly", "revert", "do the needful").
 - Press **Ctrl+K** anywhere: jump to pages and agents, or type a task to build it.
