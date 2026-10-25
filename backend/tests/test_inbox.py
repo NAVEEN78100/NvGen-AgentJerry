@@ -73,7 +73,7 @@ def _outbox(client, auth):
     from app.models import Agent, OutboxMessage
     org_id = client.get("/api/auth/me", headers=auth).json()["org"]["id"]
     with SessionLocal() as db:
-        agent = db.scalars(select(Agent).where(Agent.org_id == org_id)).first()
+        agent = db.scalars(select(Agent).where(Agent.org_id == org_id).order_by(Agent.created_at)).first()
         rows = []
         for i, to in enumerate(("lead.one@acme.example", "lead.two@acme.example", "lead.three@acme.example"), 1):
             m = OutboxMessage(org_id=org_id, agent_id=agent.id, execution_id="run_inbox_test",
@@ -186,7 +186,7 @@ def test_follow_up_references_earlier_emails_in_order(client, auth):
     from app.runtime.executor import thread_references
     org_id = client.get("/api/auth/me", headers=auth).json()["org"]["id"]
     with SessionLocal() as db:
-        agent = db.scalars(select(Agent).where(Agent.org_id == org_id)).first()
+        agent = db.scalars(select(Agent).where(Agent.org_id == org_id).order_by(Agent.created_at)).first()
         t0 = datetime.now(timezone.utc) - timedelta(days=8)
         for i in (1, 2):
             db.add(OutboxMessage(org_id=org_id, agent_id=agent.id, execution_id="run_thread", idempotency_key=f"thread:{i}",

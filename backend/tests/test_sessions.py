@@ -138,6 +138,7 @@ def test_first_run_setup_on_an_empty_server(tmp_path):
     """A fresh server with no demo data: the sign-in page asks to set up, and setup creates
     a clean workspace with its admin signed in."""
     env = {**os.environ, "AGENTJERRY_DATA_DIR": str(tmp_path), "AGENTJERRY_SEED": "0", "AGENTJERRY_SCHEDULER": "0",
+           "AGENTJERRY_DATABASE_URL": f"sqlite:///{tmp_path / 'setup.db'}",  # always a brand-new, empty server
            "AGENTJERRY_SYNC_EXECUTION": "1"}
     backend = Path(__file__).resolve().parent.parent
     p = subprocess.run([sys.executable, "-c", SETUP_SCRIPT], cwd=backend, env=env, capture_output=True, text=True, timeout=120)

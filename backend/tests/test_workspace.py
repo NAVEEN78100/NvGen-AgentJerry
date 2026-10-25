@@ -46,7 +46,7 @@ def test_workspace_preferences_drive_name_hours_and_call_times(client, auth):
         from app.models import Agent, OutboxMessage
         org_id = client.get("/api/auth/me", headers=auth).json()["org"]["id"]
         with SessionLocal() as db:  # one sent email of our own, so this test doesn't depend on others
-            agent = db.scalars(select(Agent).where(Agent.org_id == org_id)).first()
+            agent = db.scalars(select(Agent).where(Agent.org_id == org_id).order_by(Agent.created_at)).first()
             m = OutboxMessage(org_id=org_id, agent_id=agent.id, execution_id="run_ws_test", idempotency_key="ws-test:1",
                               to="kiran@acme.example", to_name="Kiran", subject="Hello", body="Hi Kiran")
             db.add(m)
@@ -72,7 +72,7 @@ def test_simulated_replies_only_for_sandbox_emails(client, auth):
     from app.models import Agent, OutboxMessage
     org_id = client.get("/api/auth/me", headers=auth).json()["org"]["id"]
     with SessionLocal() as db:
-        agent = db.scalars(select(Agent).where(Agent.org_id == org_id)).first()
+        agent = db.scalars(select(Agent).where(Agent.org_id == org_id).order_by(Agent.created_at)).first()
         m = OutboxMessage(org_id=org_id, agent_id=agent.id, execution_id="run_real", idempotency_key="ws-test:real",
                           to="real@acme.example", to_name="Real", subject="Hi", body="x", transport="smtp")
         db.add(m)

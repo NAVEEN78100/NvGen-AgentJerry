@@ -369,7 +369,7 @@ def run_get(run_id: str, user: User = Depends(current_user), db: Session = Depen
     ex = db.get(Execution, run_id)
     if not ex or ex.org_id != user.org_id:
         raise HTTPException(404, "Run not found.")
-    logs = db.scalars(select(ExecutionLog).where(ExecutionLog.execution_id == ex.id)).all()
+    logs = db.scalars(select(ExecutionLog).where(ExecutionLog.execution_id == ex.id).order_by(ExecutionLog.step_index)).all()
     ap = db.scalars(select(Approval).where(Approval.execution_id == ex.id)).first()
     a = db.get(Agent, ex.agent_id)
     return S.execution_out(ex, a.name if a else None, logs, ap.id if ap else None)
@@ -862,8 +862,12 @@ def sample_download(name: str, user: User = Depends(current_user)):
 
 
 @router.post("/demo/reset")
-def demo_reset(user: User = Depends(require_admin)):
+def demo_reset(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     from ..seed import reset_demo
+    # end this request's own transaction first: on PostgreSQL, dropping the tables waits for
+    # every open transaction, including the one that just checked who is signed in
+    db.rollback()
+    db.close()
     reset_demo()
     return {"ok": True}
 
