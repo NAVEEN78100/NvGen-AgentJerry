@@ -1,6 +1,7 @@
 """Knowledge base (RAG layer).
 
-Ingestion: extract text (PDF/TXT/MD) -> section-aware chunks with overlap.
+Ingestion: extract text (PDF/DOCX/TXT/MD) -> section-aware chunks with overlap;
+PDF passages carry their page number for citations.
 Retrieval: Okapi BM25 over the org's chunks, filtered by the agent's attached
 sources. The `Retriever` interface is deliberately small so a vector store
 (ChromaDB / pgvector + sentence-transformer embeddings) can replace BM25
@@ -43,24 +44,62 @@ def tokenize(text: str) -> list[str]:
     return out
 
 
-def extract_text(path: Path, source_type: str) -> str:
+def extract_pages(path: Path, source_type: str) -> list[str]:
+    """Text per page for PDFs; one 'page' holding the whole text for other types."""
     if source_type == "pdf":
-        reader = PdfReader(str(path))
-        pages = []
-        for i, page in enumerate(reader.pages):
-            t = page.extract_text() or ""
-            if t.strip():
-                pages.append(t)
-        return "\n\n".join(pages)
-    return path.read_text(encoding="utf-8", errors="replace")
+        return [page.extract_text() or "" for page in PdfReader(str(path)).pages]
+    if source_type == "docx":
+        return [_docx_text(path)]
+    return [path.read_text(encoding="utf-8", errors="replace")]
 
 
-def chunk_text(text: str) -> list[tuple[str, str]]:
+def extract_text(path: Path, source_type: str) -> str:
+    return "\n\n".join(p for p in extract_pages(path, source_type) if p.strip())
+
+
+def _docx_text(path: Path) -> str:
+    """Word document -> text, with headings marked so they start sections and
+    table rows kept as 'cell | cell' lines."""
+    from docx import Document
+    doc = Document(str(path))
+    lines = []
+    for p in doc.paragraphs:
+        t = p.text.strip()
+        if not t:
+            continue
+        style = (p.style.name or "").lower() if p.style is not None else ""
+        lines.append(f"# {t}" if style.startswith(("heading", "title")) else t)
+    for table in doc.tables:
+        for row in table.rows:
+            cells = [c.text.strip() for c in row.cells if c.text.strip()]
+            if cells:
+                lines.append(" | ".join(cells) + ".")
+    return "\n".join(lines)
+
+
+def chunk_pages(pages: list[str], paged: bool) -> list[tuple[str, str]]:
+    """Chunk page by page so each passage can cite its page. The current heading
+    carries over a page break, so a section spanning pages keeps its name."""
+    if not paged:
+        return chunk_text("\n\n".join(pages))
+    out: list[tuple[str, str]] = []
+    section = ""
+    for n, page in enumerate(pages, start=1):
+        if not page.strip():
+            continue
+        chunks = chunk_text(page, section)
+        if chunks:
+            section = chunks[-1][0]
+        out.extend((f"{s} · p. {n}" if s else f"Page {n}", body) for s, body in chunks)
+    return out
+
+
+def chunk_text(text: str, section: str = "") -> list[tuple[str, str]]:
     """Return (section, chunk_text) pairs. Markdown-style headings and short
     title lines start new sections so chunks keep their context."""
     text = text.replace("\r\n", "\n")
     sections: list[tuple[str, list[str]]] = []
-    current = ("", [])
+    current = (section, [])
     for line in text.split("\n"):
         stripped = line.strip()
         is_heading = stripped.startswith("#") or (
@@ -91,12 +130,13 @@ def chunk_text(text: str) -> list[tuple[str, str]]:
 
 
 def ingest(db: Session, source: KnowledgeSource, path: Path) -> KnowledgeSource:
-    text = extract_text(path, source.source_type)
+    pages = extract_pages(path, source.source_type)
+    text = "\n\n".join(p for p in pages if p.strip())
     if not text.strip():
         source.status = "empty"
         source.chunk_count = 0
         return source
-    pieces = chunk_text(text)
+    pieces = chunk_pages(pages, paged=source.source_type == "pdf")
     source.chunks.clear()
     for i, (section, body) in enumerate(pieces):
         source.chunks.append(KnowledgeChunk(org_id=source.org_id, idx=i, section=section[:250], text=body))

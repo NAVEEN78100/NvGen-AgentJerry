@@ -566,7 +566,7 @@ def knowledge_list(user: User = Depends(current_user), db: Session = Depends(get
 
 @router.post("/knowledge")
 def knowledge_upload(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    dest, name, ext = _save_upload(file, ("pdf", "txt", "md"))
+    dest, name, ext = _save_upload(file, ("pdf", "docx", "txt", "md"))
     title = re.sub(r"[_-]+", " ", name.rsplit(".", 1)[0]).strip().capitalize()
     k = KnowledgeSource(org_id=user.org_id, file_name=name, source_type=ext, title=title, status="processing")
     db.add(k)
