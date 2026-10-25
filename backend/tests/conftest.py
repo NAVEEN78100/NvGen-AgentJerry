@@ -9,6 +9,7 @@ os.environ["AGENTJERRY_DATA_DIR"] = _tmp
 os.environ["AGENTJERRY_SCHEDULER"] = "0"
 os.environ["AGENTJERRY_SYNC_EXECUTION"] = "1"
 os.environ["AGENTJERRY_STEP_PACING_MS"] = "0"
+os.environ["AGENTJERRY_RATE_LIMIT_PER_MIN"] = "0"
 os.environ["ANTHROPIC_API_KEY"] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

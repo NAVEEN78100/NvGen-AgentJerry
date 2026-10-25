@@ -17,8 +17,25 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 DATABASE_URL = os.getenv("AGENTJERRY_DATABASE_URL", f"sqlite:///{DATA_DIR / 'agentjerry.db'}")
 
-JWT_SECRET = os.getenv("AGENTJERRY_JWT_SECRET", "change-me-in-production-agentjerry")
+ENV = os.getenv("AGENTJERRY_ENV", "development").strip().lower()
+IS_PRODUCTION = ENV == "production"
+
+DEFAULT_JWT_SECRET = "change-me-in-production-agentjerry"
+JWT_SECRET = os.getenv("AGENTJERRY_JWT_SECRET", DEFAULT_JWT_SECRET)
 JWT_TTL_HOURS = int(os.getenv("AGENTJERRY_JWT_TTL_HOURS", "72"))
+
+# Key for encrypting stored secrets (SMTP password, OAuth tokens). Required in
+# production; in development it falls back to the JWT secret.
+SECRET_KEY = os.getenv("AGENTJERRY_SECRET_KEY", "").strip()
+
+CORS_ORIGINS = [o.strip() for o in os.getenv(
+    "AGENTJERRY_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",") if o.strip()]
+
+# Write requests allowed per minute from one IP address; 0 turns the limit off.
+RATE_LIMIT_PER_MIN = int(os.getenv("AGENTJERRY_RATE_LIMIT_PER_MIN", "300"))
+
+MAX_UPLOAD_ROWS = int(os.getenv("AGENTJERRY_MAX_UPLOAD_ROWS", "50000"))
+MAX_UPLOAD_COLUMNS = int(os.getenv("AGENTJERRY_MAX_UPLOAD_COLUMNS", "200"))
 
 # LLM — when a key is present the hybrid engine uses Claude for understanding
 # and drafting; otherwise the deterministic offline engine is used.
@@ -36,3 +53,19 @@ MINUTES_SAVED_PER_ITEM = float(os.getenv("AGENTJERRY_MINUTES_PER_ITEM", "6"))
 
 SCHEDULER_ENABLED = os.getenv("AGENTJERRY_SCHEDULER", "1") == "1"
 SEED_DEMO = os.getenv("AGENTJERRY_SEED", "1") == "1"
+
+
+def production_problems(env: str = ENV, jwt_secret: str = JWT_SECRET, secret_key: str = SECRET_KEY,
+                        seed_demo: bool = SEED_DEMO) -> list[str]:
+    """Settings that make a production start unsafe. The app refuses to start
+    in production while any of these remain."""
+    if env != "production":
+        return []
+    problems = []
+    if jwt_secret == DEFAULT_JWT_SECRET or len(jwt_secret) < 32:
+        problems.append("Set AGENTJERRY_JWT_SECRET to a random value of at least 32 characters.")
+    if len(secret_key) < 32:
+        problems.append("Set AGENTJERRY_SECRET_KEY to a random value of at least 32 characters.")
+    if seed_demo:
+        problems.append("Set AGENTJERRY_SEED=0 so the demo workspace and its known passwords aren't created.")
+    return problems

@@ -14,7 +14,24 @@ from ..models import DataFile, FileVersion, uid
 from ..tools.spreadsheet import write_csv
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def safe_cell(v: Any) -> Any:
+    """Neutralise spreadsheet formula injection: text that Excel or Sheets would
+    run as a formula is prefixed with an apostrophe. Plain numbers like -5 stay."""
+    if isinstance(v, str) and v.startswith(_FORMULA_START):
+        try:
+            float(v)
+            return v
+        except ValueError:
+            return "'" + v
+    return v
+
+
 def _write(path: Path, kind: str, columns: list[str], rows: list[dict[str, Any]]) -> None:
+    columns = [safe_cell(c) for c in columns]
+    rows = [{safe_cell(k): safe_cell(v) for k, v in r.items()} for r in rows]
     if kind == "xlsx":
         wb = Workbook()
         ws = wb.active

@@ -8,6 +8,8 @@ import ssl
 from email.message import EmailMessage
 from typing import Any
 
+from ..secret_box import decrypt
+
 
 class DeliveryError(RuntimeError):
     pass
@@ -30,6 +32,7 @@ def deliver(org_settings: dict[str, Any], to: str, to_name: str, subject: str, b
     msg["Subject"] = subject
     msg.set_content(body)
     try:
+        cfg = {**cfg, "password": decrypt(cfg.get("password")) or ""}
         port = int(cfg.get("port") or 587)
         if port == 465:
             with smtplib.SMTP_SSL(cfg["host"], port, context=ssl.create_default_context(), timeout=20) as s:

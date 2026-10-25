@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
@@ -20,7 +20,9 @@ from ..models import (Agent, Approval, AuditEvent, DataFile, Execution, Executio
                       Metric, Notification, Organization, OutboxMessage, User, Workflow, uid)
 from ..runtime import executor, scheduler
 from ..runtime.knowledge import BM25Retriever, ingest
-from ..security import audit, create_token, current_user, require_admin, verify_password
+from ..security import (audit, clear_login_failures, create_token, current_user, login_lockout_minutes,
+                        record_login_failure, require_admin, verify_password)
+from ..secret_box import encrypt
 from ..tools.registry import catalog
 from ..tools.spreadsheet import SpreadsheetError, read_table
 from . import serialize as S
@@ -52,10 +54,17 @@ class LoginIn(BaseModel):
 
 
 @router.post("/auth/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    u = db.scalars(select(User).where(func.lower(User.email) == body.email.strip().lower())).first()
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    email = body.email.strip().lower()
+    ip = request.client.host if request.client else "unknown"
+    wait = login_lockout_minutes(email, ip)
+    if wait:
+        raise HTTPException(429, f"Too many failed sign-in attempts. Try again in {wait} minute{'s' if wait != 1 else ''}.")
+    u = db.scalars(select(User).where(func.lower(User.email) == email)).first()
     if not u or not verify_password(body.password, u.password_hash):
+        record_login_failure(email, ip)
         raise HTTPException(401, "That email and password don’t match an account.")
+    clear_login_failures(email)
     org = db.get(Organization, u.org_id)
     audit(db, u.org_id, u.name, "auth.login", "user", u.id, "Signed in")
     db.commit()
@@ -423,6 +432,9 @@ class DecideIn(BaseModel):
 
 @router.post("/approvals/{approval_id}/decide")
 def approval_decide(approval_id: str, body: DecideIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ap = db.get(Approval, approval_id)
+    if ap is None or ap.org_id != user.org_id:
+        raise HTTPException(404, "Approval not found.")
     try:
         executor.decide(approval_id, user, [d.model_dump() for d in body.decisions], user.org_id)
     except executor.RunError as exc:
@@ -451,7 +463,40 @@ def _save_upload(up: UploadFile, allowed: tuple[str, ...]) -> tuple[Path, str, s
                 dest.unlink(missing_ok=True)
                 raise HTTPException(413, "Files must be under 15 MB.")
             fh.write(chunk)
+    problem = _content_problem(dest, ext)
+    if problem:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(415, problem)
     return dest, name, ext
+
+
+def _content_problem(path: Path, ext: str) -> str | None:
+    """Check the bytes match the extension, so a renamed file can't slip through."""
+    import zipfile
+    head = path.read_bytes()[:4096]
+    if ext in ("xlsx", "docx"):
+        if not head.startswith(b"PK\x03\x04"):
+            return f"That file isn’t a real .{ext} file. Save it again from Excel or Word and upload it."
+        try:
+            with zipfile.ZipFile(path) as z:
+                if any(n.lower().endswith("vbaproject.bin") for n in z.namelist()):
+                    return "Files with macros aren’t accepted. Save it as a plain .xlsx without macros."
+        except zipfile.BadZipFile:
+            return f"That .{ext} file is damaged. Save it again and upload it."
+    elif ext == "pdf":
+        if not head.lstrip().startswith(b"%PDF"):
+            return "That file isn’t a real PDF. Export it as PDF again and upload it."
+    elif ext in ("csv", "txt", "md"):
+        if b"\x00" in head:
+            return f"That doesn’t look like a text .{ext} file. Export it again as plain text."
+    return None
+
+
+def _check_table_size(cols: list[str], rows: list[dict]) -> None:
+    if len(cols) > config.MAX_UPLOAD_COLUMNS:
+        raise HTTPException(422, f"That sheet has {len(cols)} columns. The limit is {config.MAX_UPLOAD_COLUMNS}; remove unused columns and upload it again.")
+    if len(rows) > config.MAX_UPLOAD_ROWS:
+        raise HTTPException(422, f"That sheet has {len(rows):,} rows. The limit is {config.MAX_UPLOAD_ROWS:,}; split it into smaller files.")
 
 
 @router.get("/files")
@@ -470,9 +515,13 @@ def files_upload(file: UploadFile = File(...), user: User = Depends(current_user
     dest, name, ext = _save_upload(file, ("csv", "xlsx"))
     try:
         cols, rows = read_table(dest, ext)
+        _check_table_size(cols, rows)
     except SpreadsheetError as exc:
         dest.unlink(missing_ok=True)
         raise HTTPException(422, str(exc))
+    except HTTPException:
+        dest.unlink(missing_ok=True)
+        raise
     f = DataFile(org_id=user.org_id, uploaded_by=user.id, name=name, kind=ext, path=str(dest), columns=cols, row_count=len(rows))
     db.add(f)
     db.flush()
@@ -653,12 +702,31 @@ def settings_patch(body: SettingsIn, user: User = Depends(require_admin), db: Se
         new = body.smtp.model_dump()
         if not new.get("password") or new["password"] == "••••••••":
             new["password"] = old.get("password", "")
+        new["password"] = encrypt(new["password"])
         st["smtp"] = new
         audit(db, org.id, user.name, "settings.email", "organization", org.id,
               "Enabled SMTP delivery" if new["enabled"] else "Using sandbox outbox")
     org.settings = st
     db.commit()
     return settings_get(user, db)
+
+
+@router.post("/settings/test-email")
+def settings_test_email(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Send one real email to the signed-in admin through the configured SMTP server."""
+    from ..tools.email_transport import DeliveryError, deliver, smtp_config
+    org = db.get(Organization, user.org_id)
+    if not smtp_config(org.settings or {}):
+        raise HTTPException(409, "Turn on SMTP and save a host and from address first.")
+    try:
+        deliver(org.settings or {}, user.email, user.name, "AgentJerry test email",
+                f"Hi {user.name.split()[0]},\n\nThis is a test from AgentJerry. If you can read it, "
+                "email delivery for your workspace is working.\n\nAgentJerry")
+    except DeliveryError as exc:
+        raise HTTPException(502, f"The mail server refused the test email: {exc}")
+    audit(db, org.id, user.name, "settings.test_email", "organization", org.id, f"Sent a test email to {user.email}")
+    db.commit()
+    return {"ok": True, "to": user.email}
 
 
 @router.get("/samples/{name}")
@@ -853,9 +921,13 @@ def file_replace(file_id: str, file: UploadFile = File(...), user: User = Depend
         raise HTTPException(415, f"Upload a .{f.kind} file to replace {f.name}.")
     try:
         cols, rows = read_table(dest, ext)
+        _check_table_size(cols, rows)
     except SpreadsheetError as exc:
         dest.unlink(missing_ok=True)
         raise HTTPException(422, str(exc))
+    except HTTPException:
+        dest.unlink(missing_ok=True)
+        raise
     v = write_new_version(db, f, cols, rows, source="upload", created_by=user.name, note=f"Uploaded {name}")
     dest.unlink(missing_ok=True)
     audit(db, user.org_id, user.name, "file.replaced", "file", f.id, f"Uploaded version {v} of {f.name} ({len(rows)} rows)")

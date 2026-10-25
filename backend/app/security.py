@@ -4,6 +4,8 @@ import base64
 import hashlib
 import hmac
 import os
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -32,6 +34,77 @@ def verify_password(password: str, stored: str) -> bool:
         return hmac.compare_digest(dk, base64.b64decode(dk_b64))
     except Exception:
         return False
+
+
+_COMMON_PASSWORDS = {
+    "password", "password1", "password12", "password123", "password1234", "passw0rd", "123456", "1234567",
+    "12345678", "123456789", "1234567890", "0123456789", "qwerty", "qwerty123", "qwertyuiop", "abc123",
+    "abcdefghij", "iloveyou", "letmein", "welcome", "welcome1", "welcome123", "admin", "admin123",
+    "administrator", "changeme", "monkey", "dragon", "football", "baseball", "sunshine", "princess",
+    "trustno1", "superman", "1q2w3e4r5t", "1qaz2wsx3edc", "zaq12wsx", "11111111", "1111111111",
+    "00000000", "0000000000", "88888888", "asdfghjkl", "asdf1234", "india123", "india@123", "demo1234",
+    "agentjerry", "brightpath",
+}
+
+
+def password_problem(password: str, email: str = "") -> str | None:
+    """Plain-language reason a new password isn't acceptable, or None."""
+    if len(password) < 10:
+        return "Use at least 10 characters."
+    low = password.lower()
+    if low in _COMMON_PASSWORDS or len(set(low)) <= 2:
+        return "That password is too common. Choose something harder to guess."
+    if email and low == email.lower().split("@")[0]:
+        return "Don't use your email name as your password."
+    return None
+
+
+# ---- sign-in lockout and write rate limits (in memory, per process) ----
+_LOGIN_WINDOW_S = 15 * 60
+_MAX_FAILS_PER_EMAIL = 5
+_MAX_FAILS_PER_IP = 20
+_hits: dict[str, list[float]] = {}
+_hits_lock = threading.Lock()
+
+
+def _recent(key: str, window: float) -> list[float]:
+    now = time.monotonic()
+    hits = [t for t in _hits.get(key, []) if now - t < window]
+    _hits[key] = hits
+    return hits
+
+
+def rate_limited(key: str, per_minute: int) -> bool:
+    """Count one request against `key`; True when it is over the limit."""
+    if per_minute <= 0:
+        return False
+    with _hits_lock:
+        hits = _recent(key, 60)
+        if len(hits) >= per_minute:
+            return True
+        hits.append(time.monotonic())
+        return False
+
+
+def login_lockout_minutes(email: str, ip: str) -> int:
+    """Minutes until sign-in is allowed again, or 0 when it isn't locked."""
+    with _hits_lock:
+        for key, limit in ((f"login:{email}", _MAX_FAILS_PER_EMAIL), (f"login-ip:{ip}", _MAX_FAILS_PER_IP)):
+            hits = _recent(key, _LOGIN_WINDOW_S)
+            if len(hits) >= limit:
+                return max(1, int((_LOGIN_WINDOW_S - (time.monotonic() - hits[0])) // 60) + 1)
+    return 0
+
+
+def record_login_failure(email: str, ip: str) -> None:
+    with _hits_lock:
+        for key in (f"login:{email}", f"login-ip:{ip}"):
+            _recent(key, _LOGIN_WINDOW_S).append(time.monotonic())
+
+
+def clear_login_failures(email: str) -> None:
+    with _hits_lock:
+        _hits.pop(f"login:{email}", None)
 
 
 def create_token(user: User) -> str:
