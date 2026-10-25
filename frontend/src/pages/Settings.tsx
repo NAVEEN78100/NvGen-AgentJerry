@@ -1,4 +1,4 @@
-import { Ban, Building2, Copy, Cpu, Lock, Mail, RefreshCw, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
+import { Archive, Ban, Building2, Copy, Cpu, Lock, Mail, RefreshCw, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { TOOL_ICON } from '../components/WorkflowGraph'
@@ -199,6 +199,8 @@ export function SettingsPage() {
         </ul>
       </section>
 
+      {admin && <Backups />}
+
       {admin && (
         <section className="card p-5 mt-5 flex flex-wrap items-center gap-3">
           <div className="flex-1 min-w-[240px]"><div className="text-[14px] font-semibold">Reset demo workspace</div><div className="text-[13px] text-ink-2">Restore the sample files, knowledge and finance agent. Deletes everything else.</div></div>
@@ -242,6 +244,34 @@ function DoNotContact() {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+function Backups() {
+  const b = useApi<{ backups: { name: string; size: number; created_at: string }[]; keep: number; nightly: boolean }>('/admin/backups')
+  const [busy, setBusy] = useState(false)
+  const now = async () => {
+    setBusy(true)
+    try { b.setData(await api('/admin/backups', { method: 'POST' })); toast.success('Backup saved') }
+    catch (e: any) { toast.error(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <section className="card p-5 mt-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="flex-1 flex items-center gap-2 text-[16px] font-semibold"><Archive className="h-4 w-4 text-ink-2" />Backups</h2>
+        <button className="btn-secondary btn-sm" disabled={busy} onClick={now}>{busy ? <Spinner /> : null}Back up now</button>
+      </div>
+      <p className="mt-1 text-[13px] text-ink-2">
+        {b.data?.nightly ? 'A backup of the database and uploaded files is taken every night at 2 AM. ' : 'Nightly backups are off on this server. '}
+        The newest {b.data?.keep ?? 14} are kept on the server. To restore one, stop the server and run <code className="text-xs bg-paper px-1 rounded">python -m app.backup restore &lt;file&gt;</code>.
+      </p>
+      {b.error && <div className="mt-3"><ErrorNote message={b.error} onRetry={b.reload} /></div>}
+      {b.data && (b.data.backups.length
+        ? <ul className="mt-3 divide-y divide-line text-[13px]">{b.data.backups.slice(0, 5).map(x => (
+            <li key={x.name} className="flex items-center gap-3 py-2"><code className="flex-1 truncate text-xs">{x.name}</code>
+              <span className="text-ink-3 tabular">{Math.max(1, Math.round(x.size / 1024))} KB · {dateTime(x.created_at)}</span></li>))}</ul>
+        : <p className="mt-3 text-[13px] text-ink-3">No backups yet. The first nightly one runs at 2 AM, or press Back up now.</p>)}
     </section>
   )
 }

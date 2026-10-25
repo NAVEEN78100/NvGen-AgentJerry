@@ -1,6 +1,7 @@
 """REST API. Every route is scoped to the caller's organization."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from datetime import datetime, timedelta, timezone
@@ -851,6 +852,25 @@ def mail_sync(user: User = Depends(require_admin), db: Session = Depends(get_db)
           f"Checked the mailbox: {result['replies']} replies, {result['bounces']} bounces")
     db.commit()
     return result
+
+
+@router.get("/admin/backups")
+def backups_list(user: User = Depends(require_admin)):
+    from .. import backup
+    return {"backups": backup.list_backups(), "keep": backup.KEEP,
+            "nightly": os.getenv("AGENTJERRY_BACKUPS", "1") == "1" and config.SCHEDULER_ENABLED}
+
+
+@router.post("/admin/backups")
+def backups_create(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from .. import backup
+    try:
+        path = backup.create()
+    except backup.BackupError as exc:
+        raise HTTPException(502, str(exc))
+    audit(db, user.org_id, user.name, "backup.created", "organization", user.org_id, f"Backed up the server ({path.name})")
+    db.commit()
+    return backups_list(user)
 
 
 @router.get("/samples/{name}")

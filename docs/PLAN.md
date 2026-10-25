@@ -175,7 +175,7 @@ Safety policy, email delivery, AI engine status, tool catalogue, reset demo work
 | 3c. Team & quality | Team, approver routing, four-eyes, insights, health guard, recipes, evaluation | ✅ |
 | 4. Real integrations | Gmail/Outlook OAuth send + inbox, Google Sheets read/write | ⬜ next |
 | 5. Team features | Email invites ✅, password reset ✅, deactivation ✅; SSO, granular roles ⬜ | 🟡 |
-| 6. Scale | PostgreSQL + pgvector, Celery workers, rate limits, observability | ⬜ |
+| 6. Scale | PostgreSQL ✅ (Alembic migrations, JSONB, indexes, CI on Postgres 16), nightly backups + restore drill ✅, rate limits ✅; pgvector, Redis workers, observability ⬜ | 🟡 |
 | 7. Intelligence | Evaluation set, proactive suggestions, analytics-driven tuning | ⬜ |
 
 ## 6. Known limitations (be upfront in reviews)
