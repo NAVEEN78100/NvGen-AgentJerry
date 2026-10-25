@@ -66,7 +66,7 @@ def test_sequence_writeback_replies_unsubscribe(client, auth):
 
     # replies: one interested, one unsubscribe
     r1 = client.post(f"/api/outbox/{by_email['priya.nair@freshmart.example']['id']}/reply", headers=auth,
-                     json={"body": "Thanks Priya, this sounds great — happy to set up a call next week."}).json()
+                     json={"body": "Thanks Naveen, this sounds great — happy to set up a call next week."}).json()
     assert r1["category"] == "interested" and r1["suggested_reply"]
     r2 = client.post(f"/api/outbox/{by_email['arjun@medisure.example']['id']}/reply", headers=auth,
                      json={"body": "Please remove me from your list."}).json()

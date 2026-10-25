@@ -113,7 +113,7 @@ def test_scenario(client, auth):
 
     # 11. audit trail shows who approved
     acts = client.get("/api/activity", headers=auth).json()
-    assert any(e["action"] == "approval.decided" and e["actor"] == "Priya Raman" for e in acts)
+    assert any(e["action"] == "approval.decided" and e["actor"] == "Naveen" for e in acts)
     assert any(e["action"] == "email.sent" for e in acts)
 
     # cancel the pending run cleanly
@@ -226,7 +226,7 @@ def test_safety_check_flags_invalid_address(client, auth):
 
 def test_auth_required(client):
     assert client.get("/api/agents").status_code == 401
-    assert client.post("/api/auth/login", json={"email": "priya@brightpath.example", "password": "nope"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "naveen@brightpath.example", "password": "nope"}).status_code == 401
 
 
 def test_refine_mention_is_grounded_and_report_reads_pipeline(client, auth):

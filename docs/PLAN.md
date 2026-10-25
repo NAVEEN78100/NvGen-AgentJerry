@@ -1,4 +1,4 @@
-# AgentJerry: product plan, modules and roadmap
+# NvGen-AgentJerry: product plan, modules and roadmap
 
 Status key: **✅ Built & verified** (covered by automated tests and/or a browser walkthrough) · **🟡 Built, not fully verified** · **⬜ Planned**
 
@@ -48,7 +48,7 @@ A completeness checklist asks **only** for what's missing or ambiguous:
 - what "new" or "overdue" means when the status column has no such value (options built from the real values)
 - when to run, which weekday, who receives a report
 
-Assumptions it made on its own are shown ("Signs emails as Priya"). **Refinement in plain words** ("make it formal", "run on Fridays at 5pm", "mention our free pilot") rebuilds a new version.
+Assumptions it made on its own are shown ("Signs emails as Naveen"). **Refinement in plain words** ("make it formal", "run on Fridays at 5pm", "mention our free pilot") rebuilds a new version.
 
 ### M4. Workflow planner + tool grounding ✅
 Turns the completed requirement into an ordered step graph. Every step has a registered tool, concrete parameters, a plain-language description and a **"why this step"** reason (auditability). Two patterns: per-person outreach (10 steps) and summary report (6 steps).

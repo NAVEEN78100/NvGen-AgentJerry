@@ -34,7 +34,7 @@ const EXAMPLES = [
 
 export function Login() {
   const { user, login } = useAuth()
-  const [email, setEmail] = useState('priya@brightpath.example')
+  const [email, setEmail] = useState('naveen@brightpath.example')
   const [password, setPassword] = useState('demo1234')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -60,7 +60,7 @@ export function Login() {
       <section className="relative hidden lg:flex flex-col justify-between p-12 bg-paper border-r border-line overflow-hidden">
         <div className="flex items-center gap-2.5">
           <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="#26337A" /><path d="M11 9.5h10v2.6h-3.4v8.1c0 2.9-1.7 4.6-4.6 4.6-1 0-1.9-.2-2.6-.5l.5-2.5c.5.2 1 .3 1.6.3 1.2 0 1.8-.7 1.8-2.1v-7.9H11z" fill="#fff" /><circle cx="23" cy="21.5" r="2.3" fill="#F5B83D" /></svg>
-          <span className="font-display text-[19px] font-semibold">AgentJerry</span>
+          <span className="font-display text-[19px] font-semibold">NvGen-AgentJerry</span>
         </div>
         <div className="max-w-[560px]">
           <h1 className="font-display text-[44px] leading-[1.05] font-semibold tracking-tight">
@@ -90,7 +90,7 @@ export function Login() {
         <form onSubmit={submit} className="w-full max-w-[380px]">
           <div className="lg:hidden flex items-center gap-2.5 mb-10">
             <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="#26337A" /><path d="M11 9.5h10v2.6h-3.4v8.1c0 2.9-1.7 4.6-4.6 4.6-1 0-1.9-.2-2.6-.5l.5-2.5c.5.2 1 .3 1.6.3 1.2 0 1.8-.7 1.8-2.1v-7.9H11z" fill="#fff" /><circle cx="23" cy="21.5" r="2.3" fill="#F5B83D" /></svg>
-            <span className="font-display text-[19px] font-semibold">AgentJerry</span>
+            <span className="font-display text-[19px] font-semibold">NvGen-AgentJerry</span>
           </div>
           <h2 className="text-[26px] font-semibold">Sign in</h2>
           <p className="mt-1 text-ink-2">to the Brightpath Software workspace.</p>
@@ -108,7 +108,7 @@ export function Login() {
           </div>
           <div className="mt-8 rounded-xl bg-paper border border-line p-4 text-[12.5px] text-ink-2">
             <div className="font-semibold text-ink mb-1">Demo accounts</div>
-            <button type="button" className="block hover:text-ink" onClick={() => setEmail('priya@brightpath.example')}>priya@brightpath.example — Sales Lead, admin</button>
+            <button type="button" className="block hover:text-ink" onClick={() => setEmail('naveen@brightpath.example')}>naveen@brightpath.example — Sales Lead, admin</button>
             <button type="button" className="block hover:text-ink" onClick={() => setEmail('arun@brightpath.example')}>arun@brightpath.example — Finance</button>
             <div className="mt-1 text-ink-3">Password for both: demo1234</div>
           </div>

@@ -27,6 +27,6 @@ def client():
 
 @pytest.fixture(scope="session")
 def auth(client):
-    r = client.post("/api/auth/login", json={"email": "priya@brightpath.example", "password": "demo1234"})
+    r = client.post("/api/auth/login", json={"email": "naveen@brightpath.example", "password": "demo1234"})
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['token']}"}
