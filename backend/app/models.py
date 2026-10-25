@@ -229,6 +229,8 @@ class OutboxMessage(Base):
     approved_by: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     touch: Mapped[int] = mapped_column(Integer, default=1)
+    # RFC 5322 Message-ID we set on the email, so replies can be matched by In-Reply-To
+    message_id: Mapped[Optional[str]] = mapped_column(String(300), nullable=True, index=True)
     replied_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     reply_category: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -252,6 +254,8 @@ class Reply(Base):
     status: Mapped[str] = mapped_column(String(16), default="open")  # open | handled
     suggested_reply: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     response_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    # Message-ID of the inbound email when it came from a connected mailbox (dedupe key)
+    provider_message_id: Mapped[Optional[str]] = mapped_column(String(300), nullable=True, index=True)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
 

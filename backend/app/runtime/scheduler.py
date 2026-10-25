@@ -17,6 +17,7 @@ from ..security import notify
 
 log = logging.getLogger("agentjerry.scheduler")
 TZ = os.getenv("AGENTJERRY_TZ", "Asia/Kolkata")
+INBOX_SYNC_MINUTES = int(os.getenv("AGENTJERRY_INBOX_SYNC_MINUTES", "5"))
 _scheduler: BackgroundScheduler | None = None
 DOW = {"monday": "mon", "tuesday": "tue", "wednesday": "wed", "thursday": "thu", "friday": "fri",
        "saturday": "sat", "sunday": "sun"}
@@ -67,6 +68,9 @@ def start() -> None:
         return
     _scheduler = BackgroundScheduler(timezone=TZ)
     _scheduler.start()
+    from .inbox import sync_all
+    _scheduler.add_job(sync_all, "interval", minutes=INBOX_SYNC_MINUTES, id="inbox-sync", replace_existing=True,
+                       max_instances=1, coalesce=True)
     with session_scope() as db:
         for a in db.scalars(select(Agent).where(Agent.status == "deployed")):
             sync(a)

@@ -28,7 +28,7 @@ from ..engine import writer
 from ..models import (Agent, Approval, ApprovalItem, DataFile, Execution, ExecutionLog, MemoryEntry, Metric,
                       Organization, OutboxMessage, User, Workflow)
 from ..security import audit, notify
-from ..tools.email_transport import DeliveryError, deliver
+from ..tools.email_transport import DeliveryError, deliver, new_message_id
 from ..tools.registry import TOOLS
 from ..tools.spreadsheet import EMAIL_RE, parse_date, parse_number, read_table
 from .knowledge import BM25Retriever
@@ -699,6 +699,15 @@ def _approved_from_db(c: StepCtx) -> tuple[list[dict], int, int, str | None]:
         return approved, len(approved), rejected, ap.decided_by
 
 
+def thread_references(db, agent_id: str, to: str) -> list[str]:
+    """Message-IDs this agent already sent to `to`, oldest first, so a follow-up
+    threads under the earlier emails in the recipient's inbox."""
+    rows = db.scalars(select(OutboxMessage.message_id).where(
+        OutboxMessage.agent_id == agent_id, OutboxMessage.to == to, OutboxMessage.message_id.is_not(None),
+        OutboxMessage.status == "sent").order_by(OutboxMessage.sent_at)).all()
+    return [m for m in rows if m]
+
+
 def h_send(c: StepCtx) -> dict:
     gated = any(s["tool"] == "approval.request" for s in c.steps[:c.steps.index(c.step)])
     if c.mode == "test":
@@ -731,11 +740,15 @@ def h_send(c: StepCtx) -> dict:
                 sent.append(d)  # already delivered on a previous attempt — never re-send
                 continue
             try:
-                transport = deliver(org.settings or {}, d["to"], d.get("to_name", ""), d["subject"], d["body"])
+                touch = int(d.get("touch") or 1)
+                mid = new_message_id(org.settings or {})
+                refs = thread_references(db, c.agent.id, d["to"]) if touch > 1 else None
+                transport = deliver(org.settings or {}, d["to"], d.get("to_name", ""), d["subject"], d["body"],
+                                    message_id=mid, references=refs)
                 db.add(OutboxMessage(org_id=org.id, agent_id=c.agent.id, execution_id=c.execution_id,
                                      idempotency_key=key, to=d["to"], to_name=d.get("to_name", ""),
                                      subject=d["subject"], body=d["body"], transport=transport, approved_by=approved_by,
-                                     touch=int(d.get("touch") or 1)))
+                                     touch=touch, message_id=mid))
                 db.flush()
                 sent.append(d)
             except DeliveryError as exc:

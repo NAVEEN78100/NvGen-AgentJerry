@@ -661,7 +661,10 @@ def settings_get(user: User = Depends(current_user), db: Session = Depends(get_d
         import secrets
         org.settings = {**(org.settings or {}), "inbound_key": secrets.token_urlsafe(18)}
         db.commit()
-    return {"org": {"id": org.id, "name": org.name}, "policy": service.default_policy(org), "smtp": smtp,
+    sync = (org.settings or {}).get("inbox_sync") or {}
+    inbox = {"last_synced_at": sync.get("last_synced_at"), "last_error": sync.get("last_error"),
+             "last_counts": sync.get("last_counts") or {}}
+    return {"org": {"id": org.id, "name": org.name}, "policy": service.default_policy(org), "smtp": smtp, "inbox": inbox,
             "inbound_key": org.settings.get("inbound_key") if user.role == "admin" else None,
             "engine": llm.status(), "tools": catalog(), "is_admin": user.role == "admin"}
 
@@ -681,6 +684,7 @@ class SmtpIn(BaseModel):
     password: str | None = None
     from_email: str = ""
     from_name: str = ""
+    read_replies: bool = False
 
 
 class SettingsIn(BaseModel):
@@ -703,9 +707,12 @@ def settings_patch(body: SettingsIn, user: User = Depends(require_admin), db: Se
         if not new.get("password") or new["password"] == "••••••••":
             new["password"] = old.get("password", "")
         new["password"] = encrypt(new["password"])
+        if (old.get("username") or "").lower() != (new.get("username") or "").lower():
+            st.pop("inbox_sync", None)  # a different mailbox starts its own reading position
         st["smtp"] = new
         audit(db, org.id, user.name, "settings.email", "organization", org.id,
-              "Enabled SMTP delivery" if new["enabled"] else "Using sandbox outbox")
+              ("Enabled SMTP delivery" if new["enabled"] else "Using sandbox outbox")
+              + (" · reading replies from the mailbox" if new.get("read_replies") else ""))
     org.settings = st
     db.commit()
     return settings_get(user, db)
@@ -727,6 +734,23 @@ def settings_test_email(user: User = Depends(require_admin), db: Session = Depen
     audit(db, org.id, user.name, "settings.test_email", "organization", org.id, f"Sent a test email to {user.email}")
     db.commit()
     return {"ok": True, "to": user.email}
+
+
+@router.post("/mail/sync")
+def mail_sync(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Check the connected mailbox for replies now (it is also checked every few minutes)."""
+    from ..runtime.inbox import InboxError, inbox_config, sync_org
+    org = db.get(Organization, user.org_id)
+    if inbox_config(org.settings or {}) is None:
+        raise HTTPException(409, "Turn on “Read replies from this mailbox” and save a username and app password first.")
+    try:
+        result = sync_org(db, org)
+    except InboxError as exc:
+        raise HTTPException(502, str(exc))
+    audit(db, org.id, user.name, "mail.synced", "organization", org.id,
+          f"Checked the mailbox: {result['replies']} replies, {result['bounces']} bounces")
+    db.commit()
+    return result
 
 
 @router.get("/samples/{name}")
@@ -809,7 +833,7 @@ class RespondIn(BaseModel):
 
 @router.post("/replies/{rid}/respond")
 def reply_respond(rid: str, body: RespondIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from ..tools.email_transport import DeliveryError, deliver
+    from ..tools.email_transport import DeliveryError, deliver, new_message_id
     rep = db.get(Reply, rid)
     if not rep or rep.org_id != user.org_id:
         raise HTTPException(404, "Reply not found.")
@@ -819,10 +843,15 @@ def reply_respond(rid: str, body: RespondIn, user: User = Depends(current_user),
         raise HTTPException(409, "This person is on the do-not-contact list.")
     org = db.get(Organization, user.org_id)
     try:
-        transport = deliver(org.settings or {}, rep.from_email, rep.from_name, body.subject, body.body)
+        original = db.get(OutboxMessage, rep.outbox_id) if rep.outbox_id else None
+        refs = [x for x in ((original.message_id if original else None), rep.provider_message_id) if x]
+        mid = new_message_id(org.settings or {})
+        transport = deliver(org.settings or {}, rep.from_email, rep.from_name, body.subject, body.body,
+                            message_id=mid, references=refs or None)
     except DeliveryError as exc:
         raise HTTPException(502, f"Couldn’t send: {exc}")
     m = OutboxMessage(org_id=org.id, agent_id=rep.agent_id or "", execution_id="manual", idempotency_key=f"reply:{rep.id}",
+                      message_id=mid,
                       to=rep.from_email, to_name=rep.from_name, subject=body.subject, body=body.body, transport=transport,
                       approved_by=user.id, touch=0)
     db.add(m)

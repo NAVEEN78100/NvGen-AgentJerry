@@ -53,6 +53,7 @@ Show the **Memory** tab with **Forget**.
   - The question gets a suggested answer taken from the product brief. Edit it and press **Send response**.
   - The unsubscribe is already on the **do-not-contact list** (Settings).
 - Anyone who replied is never followed up again.
+- *With a real mailbox:* in Settings turn on SMTP and **Read replies from this mailbox**, then **Check for replies now**: real replies land here the same way, bounced addresses go to do-not-contact.
 
 *Optional:* start from the example **Follow-up sequence that stops on reply**. After the live run, **Data files** shows `sales_leads.csv` at **version 2**, with the 15 leads marked "Contacted" and dated. The original version is still downloadable.
 

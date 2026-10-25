@@ -1,16 +1,18 @@
-import { Ban, Copy, Cpu, Lock, Mail, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
+import { Ban, Copy, Cpu, Lock, Mail, RefreshCw, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { TOOL_ICON } from '../components/WorkflowGraph'
 import { ErrorNote, Modal, PageHeader, Skeleton, Spinner } from '../components/ui'
 import { api } from '../lib/api'
 import { BG, CATEGORY_FIELD, HEX } from '../lib/fields'
+import { dateTime } from '../lib/format'
 import { useApi } from '../lib/hooks'
 
 type S = {
   org: { name: string }; is_admin: boolean
   policy: { require_approval_external: boolean; require_approval_internal: boolean; max_emails_per_run: number; four_eyes: boolean }
-  smtp: { enabled?: boolean; host?: string; port?: number; username?: string; password?: string; from_email?: string; from_name?: string }
+  smtp: { enabled?: boolean; host?: string; port?: number; username?: string; password?: string; from_email?: string; from_name?: string; read_replies?: boolean }
+  inbox: { last_synced_at: string | null; last_error: string | null; last_counts: Record<string, number> }
   engine: { provider: string; model: string | null; enabled: boolean }
   inbound_key: string | null
   tools: { name: string; label: string; category: string; description: string; sensitive: boolean; integration: string }[]
@@ -36,6 +38,17 @@ export function SettingsPage() {
     setTesting(true)
     try { const r = await api<{ to: string }>('/settings/test-email', { method: 'POST' }); toast.success(`Test email sent to ${r.to}. Check your inbox.`) }
     catch (e: any) { toast.error(e.message) } finally { setTesting(false) }
+  }
+  const [syncing, setSyncing] = useState(false)
+  const checkReplies = async () => {
+    setSyncing(true)
+    try {
+      const r = await api<{ replies: number; bounces: number; checked: number }>('/mail/sync', { method: 'POST' })
+      toast.success(r.replies || r.bounces
+        ? `Found ${r.replies} repl${r.replies === 1 ? 'y' : 'ies'}${r.bounces ? ` and ${r.bounces} bounce${r.bounces === 1 ? '' : 's'}` : ''}. See Replies.`
+        : 'No new replies.')
+      s.reload()
+    } catch (e: any) { toast.error(e.message); s.reload() } finally { setSyncing(false) }
   }
   useEffect(() => { if (s.data) setSmtp({ port: 587, ...s.data.smtp }) }, [s.data])
 
@@ -91,6 +104,13 @@ export function SettingsPage() {
                 <input id={k} className="input" type={k === 'password' ? 'password' : k === 'port' ? 'number' : 'text'} placeholder={ph} value={(smtp as any)[k] ?? ''} disabled={!admin}
                   onChange={e => setSmtp(x => ({ ...x, [k]: k === 'port' ? Number(e.target.value) : e.target.value }))} /></div>
             ))}
+            <div className="sm:col-span-2 flex items-start gap-3 rounded-lg border border-line p-3">
+              <Toggle label="Read replies from this mailbox" checked={!!smtp.read_replies} disabled={!admin} onChange={v => setSmtp(x => ({ ...x, read_replies: v }))} />
+              <div>
+                <div className="text-[13.5px] font-semibold">Read replies from this mailbox</div>
+                <div className="text-[13px] text-ink-2">Every 5 minutes, new replies to your agents’ emails are sorted into Replies, and bounced addresses go on the do-not-contact list. Uses the same username and app password over IMAP. Nothing in the mailbox is changed or marked read.</div>
+              </div>
+            </div>
           </div>
         )}
         {admin && <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -98,6 +118,18 @@ export function SettingsPage() {
           {d.smtp.enabled && <button className="btn-secondary" disabled={testing || saving} onClick={sendTest}>{testing ? <Spinner /> : <Mail className="h-4 w-4" />}Send test email to me</button>}
         </div>}
         {admin && d.smtp.enabled && <p className="mt-2 text-xs text-ink-3">The test goes to your own address through the saved settings. Save first if you changed anything.</p>}
+        {d.smtp.enabled && d.smtp.read_replies && (
+          <div className={`mt-4 flex flex-wrap items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] ${d.inbox.last_error ? 'bg-f-approvalbg/60' : 'bg-paper border border-line'}`}>
+            <span className="flex-1 min-w-0">
+              {d.inbox.last_error
+                ? <>Couldn’t read the mailbox: {d.inbox.last_error}</>
+                : d.inbox.last_synced_at
+                  ? <>Mailbox last checked {dateTime(d.inbox.last_synced_at)}{d.inbox.last_counts.reply ? ` · ${d.inbox.last_counts.reply} new repl${d.inbox.last_counts.reply === 1 ? 'y' : 'ies'}` : ''}.</>
+                  : <>Not checked yet. The first check reads the last 14 days.</>}
+            </span>
+            {admin && <button className="btn-secondary btn-sm" disabled={syncing} onClick={checkReplies}>{syncing ? <Spinner /> : <RefreshCw className="h-3.5 w-3.5" />}Check for replies now</button>}
+          </div>
+        )}
       </section>
 
       <DoNotContact />

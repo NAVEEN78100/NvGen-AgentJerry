@@ -121,7 +121,9 @@ CSV/XLSX upload with encoding and delimiter sniffing, duplicate-header handling,
 Weekly, weekday, daily and monthly cron triggers in the workspace timezone. Jobs are synced on go-live, pause, edit and restart. The next run time is shown in the UI. A scheduled run is skipped (with a notification) while the previous one awaits approval.
 
 ### M14. Delivery: outbox & SMTP ✅ / 🟡
-The sandbox outbox is verified. SMTP code is written but not exercised against a real mail server in this build. Settings now has **Send test email to me** to check a saved SMTP setup in one click.
+The sandbox outbox is verified. A real send through Gmail SMTP (app password) was accepted by Gmail on 25 Oct 2026. Settings has **Send test email to me**.
+- **Threading ✅:** every email carries its own Message-ID (stored on the outbox row); follow-ups set In-Reply-To/References so they land in the same conversation, and so do manual responses from Replies.
+- **Reading replies (IMAP) ✅:** with real email on, "Read replies from this mailbox" checks the inbox every 5 minutes (and on **Check for replies now**) using the same account. Replies are matched by thread headers first, sender address second; quoted text is dropped; mailing lists, our own copies and unrelated mail are skipped; each message is recorded once; bounces mark the email failed and add the address to do-not-contact. The mailbox is opened read-only. A refused sign-in is shown in Settings and notified to admins once. Tested against a simulated mailbox; not yet run against the live Gmail inbox.
 
 ### M15. Notifications & audit ✅
 In-app notifications (approval needed, run finished/failed) and a full audit log of who built, tested, approved and sent what.
@@ -150,7 +152,7 @@ Safety policy, email delivery, AI engine status, tool catalogue, reset demo work
 | **Evaluation harness** ✅ | Round 2: tuning set 70 (100%); a fresh held-out set of 20, frozen before it was scored: 98.6% of fields, 19/20 instructions | Done |
 | **CI** ✅ | GitHub Actions: backend tests, type check, frontend build, dependency audits (report-only for now) | Done |
 | **Command palette + onboarding checklist** ✅ | Faster navigation; first-time users see the next step | Done |
-| **Real inbox connectors** (Gmail/Outlook OAuth) | Replace sandbox replies with live mailbox reading | Next |
+| **Real inbox reading** ✅ (IMAP with an app password) | Replies from a real mailbox, threaded follow-ups, bounces | Done; Gmail/Outlook OAuth still next |
 | **Proactive suggestions** ("You send this every Monday, want an agent?") | From the document's future scope; needs email/calendar connectors | Medium |
 | **Slack/WhatsApp notifications and approvals** | Approving from a phone | Medium |
 | **Multi-agent handoff** (report agent triggers follow-up agent) | Future scope | Later |
