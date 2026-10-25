@@ -7,10 +7,14 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Index, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
+
+# JSON everywhere; native JSONB (indexable, compact) on PostgreSQL
+JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 
 def now() -> datetime:
@@ -27,7 +31,7 @@ class Organization(Base):
     name: Mapped[str] = mapped_column(String(200))
     plan: Mapped[str] = mapped_column(String(40), default="team")
     # Safety policy and other org-wide settings
-    settings: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -43,7 +47,7 @@ class User(Base):
     # deactivated members keep their history but can't sign in
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     # personal preferences, e.g. {"email_digest": true}
-    prefs: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    prefs: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
@@ -87,7 +91,7 @@ class DataFile(Base):
     name: Mapped[str] = mapped_column(String(255))
     kind: Mapped[str] = mapped_column(String(10))  # csv | xlsx
     path: Mapped[str] = mapped_column(String(500))
-    columns: Mapped[list[str]] = mapped_column(JSON, default=list)
+    columns: Mapped[list[str]] = mapped_column(JSONType, default=list)
     row_count: Mapped[int] = mapped_column(Integer, default=0)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -144,10 +148,10 @@ class Agent(Base):
     department: Mapped[str] = mapped_column(String(40), default="general")
     # draft -> ready -> tested -> deployed (<-> paused)
     status: Mapped[str] = mapped_column(String(20), default="draft", index=True)
-    requirement: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    conversation: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
-    trigger: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    knowledge_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    requirement: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    conversation: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
+    trigger: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    knowledge_ids: Mapped[list[str]] = mapped_column(JSONType, default=list)
     engine: Mapped[str] = mapped_column(String(20), default="offline")
     last_test_passed_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     approver_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
@@ -162,14 +166,15 @@ class Workflow(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uid("wfl"))
     agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
     version: Mapped[int] = mapped_column(Integer, default=1)
-    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
-    validation: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
+    validation: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     __table_args__ = (UniqueConstraint("agent_id", "version"),)
 
 
 class Execution(Base):
     __tablename__ = "executions"
+    __table_args__ = (Index("ix_executions_agent_started", "agent_id", "started_at"),)  # hot query
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uid("run"))
     agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
     org_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -180,8 +185,8 @@ class Execution(Base):
     # queued | running | awaiting_approval | completed | failed | cancelled
     status: Mapped[str] = mapped_column(String(24), default="queued", index=True)
     current_step: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
-    context: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
-    summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    context: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    summary: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -198,7 +203,7 @@ class ExecutionLog(Base):
     # pending | running | passed | failed | skipped | waiting
     status: Mapped[str] = mapped_column(String(16), default="pending")
     message: Mapped[str] = mapped_column(Text, default="")
-    output: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    output: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -211,7 +216,7 @@ class MemoryEntry(Base):
     agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
     namespace: Mapped[str] = mapped_column(String(60), default="processed")
     key: Mapped[str] = mapped_column(String(300))
-    value: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    value: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     execution_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
     __table_args__ = (UniqueConstraint("agent_id", "namespace", "key"),)
@@ -219,6 +224,7 @@ class MemoryEntry(Base):
 
 class Approval(Base):
     __tablename__ = "approvals"
+    __table_args__ = (Index("ix_approvals_org_status", "org_id", "status"),)  # hot query
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uid("apr"))
     execution_id: Mapped[str] = mapped_column(ForeignKey("executions.id", ondelete="CASCADE"), index=True)
     agent_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -241,8 +247,8 @@ class ApprovalItem(Base):
     approval_id: Mapped[str] = mapped_column(ForeignKey("approvals.id", ondelete="CASCADE"), index=True)
     idx: Mapped[int] = mapped_column(Integer)
     ref_key: Mapped[str] = mapped_column(String(300))  # e.g. recipient email (dedupe key)
-    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # draft (to, subject, body, ...)
-    flags: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)  # draft (to, subject, body, ...)
+    flags: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | approved | rejected
     edited: Mapped[bool] = mapped_column(Boolean, default=False)
     note: Mapped[str] = mapped_column(Text, default="")
@@ -250,6 +256,7 @@ class ApprovalItem(Base):
 
 class OutboxMessage(Base):
     __tablename__ = "outbox"
+    __table_args__ = (Index("ix_outbox_org_to", "org_id", "to"),)  # hot query
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uid("msg"))
     org_id: Mapped[str] = mapped_column(String(32), index=True)
     agent_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -274,6 +281,7 @@ class OutboxMessage(Base):
 class Reply(Base):
     """An inbound reply to an email an agent sent."""
     __tablename__ = "replies"
+    __table_args__ = (Index("ix_replies_org_status", "org_id", "status"),)  # hot query
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=lambda: uid("rep"))
     org_id: Mapped[str] = mapped_column(String(32), index=True)
     outbox_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True, index=True)
@@ -322,6 +330,7 @@ class Notification(Base):
 
 class AuditEvent(Base):
     __tablename__ = "audit_events"
+    __table_args__ = (Index("ix_audit_org_created", "org_id", "created_at"),)  # hot query
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     org_id: Mapped[str] = mapped_column(String(32), index=True)
     actor: Mapped[str] = mapped_column(String(200))  # user name or "AgentJerry" / "Scheduler"
@@ -329,7 +338,7 @@ class AuditEvent(Base):
     entity_type: Mapped[str] = mapped_column(String(30))
     entity_id: Mapped[str] = mapped_column(String(40))
     detail: Mapped[str] = mapped_column(Text, default="")
-    meta: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
 

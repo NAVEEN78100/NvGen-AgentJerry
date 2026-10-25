@@ -16,6 +16,9 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 DATABASE_URL = os.getenv("AGENTJERRY_DATABASE_URL", f"sqlite:///{DATA_DIR / 'agentjerry.db'}")
+# Hosts (Neon, Render, Heroku) hand out postgres:// URLs; use the bundled psycopg 3 driver for them.
+if DATABASE_URL.startswith(("postgres://", "postgresql://")):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL.split("://", 1)[1]
 
 ENV = os.getenv("AGENTJERRY_ENV", "development").strip().lower()
 IS_PRODUCTION = ENV == "production"

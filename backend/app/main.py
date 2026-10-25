@@ -26,9 +26,9 @@ async def lifespan(app: FastAPI):
     problems = config.production_problems()
     if problems:
         raise RuntimeError("AgentJerry won't start in production until these are fixed:\n- " + "\n- ".join(problems))
-    from .db import migrate
+    from .db import init_schema
     from .secret_box import encrypt_stored_secrets
-    migrate()
+    logging.getLogger("agentjerry").info("database schema: %s", init_schema())
     encrypt_stored_secrets()
     from .runtime import housekeeping
     housekeeping.run()
