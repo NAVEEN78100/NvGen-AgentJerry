@@ -10,19 +10,20 @@ export default {
       colors: {
         paper: '#F3F4F7',
         surface: '#FFFFFF',
-        ink: { DEFAULT: '#1A1C2B', 2: '#4A5065', 3: '#7A8094' },
+        ink: { DEFAULT: '#1A1C2B', 2: '#4A5065', 3: '#5F6579' },  // ink-3 meets WCAG AA (4.5:1) on paper, white and line
         line: { DEFAULT: '#E2E4EB', strong: '#CDD1DC' },
         brand: { DEFAULT: '#26337A', hover: '#1C275F', soft: '#E8EBFA' },
         focus: '#3B5BDB',
+        // field colours: text meets WCAG AA (4.5:1) on its own tint, on white and on paper
         f: {
-          trigger: '#C98A0B', triggerbg: '#FFF2D6',
-          data: '#2C7BD6', databg: '#E2EEFD',
-          audience: '#7656E3', audiencebg: '#EEE9FF',
-          action: '#178A63', actionbg: '#DDF4EA',
-          approval: '#D2405A', approvalbg: '#FFE6EA',
-          knowledge: '#13899A', knowledgebg: '#DBF3F5',
+          trigger: '#916408', triggerbg: '#FFF2D6',
+          data: '#246ABA', databg: '#E2EEFD',
+          audience: '#6F4DE2', audiencebg: '#EEE9FF',
+          action: '#147956', actionbg: '#DDF4EA',
+          approval: '#C32E48', approvalbg: '#FFE6EA',
+          knowledge: '#107583', knowledgebg: '#DBF3F5',
           memory: '#A0458B', memorybg: '#F9E4F3',
-          output: '#C4612A', outputbg: '#FCE9DC',
+          output: '#A75224', outputbg: '#FCE9DC',
         },
       },
       fontSize: {

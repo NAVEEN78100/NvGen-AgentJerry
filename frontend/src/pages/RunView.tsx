@@ -185,7 +185,7 @@ export function RunView() {
           <button className="btn-ghost btn-sm ml-auto" onClick={() => act('cancel')} disabled={!!busy}><Square className="h-3.5 w-3.5" />Cancel run</button>
         )}
       </div>
-      <div className="mt-4 h-1.5 rounded-full bg-line overflow-hidden" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+      <div className="mt-4 h-1.5 rounded-full bg-line overflow-hidden" role="progressbar" aria-label="Run progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
         <motion.div className={clsx('h-full rounded-full', r.status === 'failed' ? 'bg-f-approval' : r.status === 'awaiting_approval' ? 'bg-f-approval' : 'bg-f-action')}
           animate={{ width: `${pct}%` }} transition={{ type: 'spring', stiffness: 120, damping: 20 }} />
       </div>

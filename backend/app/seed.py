@@ -205,10 +205,14 @@ def reset_demo() -> None:
     with session_scope() as db:
         org = db.scalars(select(Organization).order_by(Organization.created_at)).first()
         smtp = dict((org.settings or {}).get("smtp") or {}) if org else {}
-    Base.metadata.drop_all(engine)
+    # empty every table in one transaction instead of dropping them: the tables never
+    # disappear, so browser tabs still open on the app keep working during a reset
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
     for p in config.UPLOAD_DIR.glob("*"):
-        p.unlink(missing_ok=True)
-    Base.metadata.create_all(engine)
+        if p.is_file():
+            p.unlink(missing_ok=True)
     seed()
     if smtp:
         with session_scope() as db:

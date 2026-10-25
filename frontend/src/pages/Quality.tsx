@@ -3,6 +3,7 @@ import { Check, Gauge, X } from 'lucide-react'
 import { useState } from 'react'
 import { AnnotatedText } from '../components/Annotated'
 import { ErrorNote, PageHeader, Skeleton, Tabs } from '../components/ui'
+import { HEX } from '../lib/fields'
 import { useApi } from '../lib/hooks'
 import type { Span } from '../lib/types'
 
@@ -54,7 +55,7 @@ export function Quality() {
             {cur.per_field.map(f => (
               <li key={f.field}>
                 <div className="flex justify-between text-[13px]"><span className="text-ink-2">{f.label}</span><span className="tabular"><b className="font-semibold">{f.correct}</b>/{f.total}</span></div>
-                <div className="mt-1 h-1.5 rounded-full bg-paper overflow-hidden"><div className="h-full rounded-full" style={{ width: `${f.accuracy * 100}%`, background: f.accuracy === 1 ? '#178A63' : '#C98A0B' }} /></div>
+                <div className="mt-1 h-1.5 rounded-full bg-paper overflow-hidden"><div className="h-full rounded-full" style={{ width: `${f.accuracy * 100}%`, background: f.accuracy === 1 ? HEX.action : HEX.trigger }} /></div>
               </li>
             ))}
           </ul>
@@ -72,7 +73,7 @@ export function Quality() {
                       {c.results.map(r => (
                         <span key={r.field} title={r.ok ? `${r.label}: ${show(r.got)}` : `${r.label}: expected ${show(r.expected)}, got ${show(r.got)}`}
                           className={clsx('h-6 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1', r.ok ? 'bg-f-actionbg text-f-action' : 'bg-f-triggerbg text-[#8A5D00]')}>
-                          {r.ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}{r.label}{!r.ok && <span className="opacity-80">: wanted {show(r.expected)}, got {show(r.got)}</span>}
+                          {r.ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}{r.label}{!r.ok && <span className="font-normal">: wanted {show(r.expected)}, got {show(r.got)}</span>}
                         </span>
                       ))}
                     </div>

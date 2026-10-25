@@ -21,8 +21,8 @@ export const CATEGORY_FIELD: Record<string, FieldKey> = {
 }
 
 export const HEX: Record<FieldKey, string> = {
-  trigger: '#C98A0B', data: '#2C7BD6', audience: '#7656E3', action: '#178A63',
-  approval: '#D2405A', knowledge: '#13899A', memory: '#A0458B', output: '#C4612A',
+  trigger: '#916408', data: '#246ABA', audience: '#6F4DE2', action: '#147956',
+  approval: '#C32E48', knowledge: '#107583', memory: '#A0458B', output: '#A75224',
 }
 
 export const BG: Record<FieldKey, string> = {

@@ -108,3 +108,22 @@ def test_digest_send_now_needs_real_email(client, auth):
     client.patch("/api/settings", headers=auth, json={"smtp": {"enabled": False}})
     r = client.post("/api/me/digest/send", headers=auth)
     assert r.status_code == 409 and "sandbox" in r.json()["detail"]
+
+
+def test_run_events_stream_ends_quietly_when_the_run_disappears(client, auth):
+    from app.db import SessionLocal
+    from app.models import Execution, ExecutionLog
+    _, run_id = _sent_live_run(client, auth)
+    with SessionLocal() as db:
+        db.get(Execution, run_id).status = "running"  # still going when the viewer opens it
+        db.commit()
+    with client.stream("GET", f"/api/runs/{run_id}/events", headers=auth) as r:
+        lines = r.iter_lines()
+        first = next(line for line in lines if line.startswith("data: "))
+        assert json.loads(first[6:])["status"] == "running"
+        with SessionLocal() as db:  # removed mid-stream
+            db.query(ExecutionLog).filter(ExecutionLog.execution_id == run_id).delete()
+            db.query(Execution).filter(Execution.id == run_id).delete()
+            db.commit()
+        rest = list(lines)  # the stream finishes instead of erroring
+    assert not any(line.startswith("data: ") for line in rest)

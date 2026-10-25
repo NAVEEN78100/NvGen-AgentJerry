@@ -396,7 +396,13 @@ def run_events(run_id: str, user: User = Depends(current_user), db: Session = De
         last, last_sent, started = None, _time.monotonic(), _time.monotonic()
         while _time.monotonic() - started < 15 * 60:
             with SessionLocal() as s:
-                snap = run_get(run_id, s.get(User, user_id), s)
+                viewer = s.get(User, user_id)
+                try:
+                    snap = run_get(run_id, viewer, s) if viewer else None
+                except HTTPException:
+                    snap = None
+            if snap is None:  # the run (or the viewer) was removed, e.g. by a workspace reset: just end
+                return
             body = json.dumps(snap, default=str)
             if body != last:
                 last, last_sent = body, _time.monotonic()

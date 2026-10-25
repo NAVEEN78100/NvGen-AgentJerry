@@ -9,3 +9,5 @@ backend/data/
 venv/
 *.log
 .DS_Store
+test-results/
+playwright-report/

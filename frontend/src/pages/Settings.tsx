@@ -117,7 +117,7 @@ export function SettingsPage() {
           </div>
           <div className="flex items-center gap-4 py-3">
             <div className="flex-1"><div className="text-[14px] font-semibold">Most emails per run</div><div className="text-[13px] text-ink-2">A run never drafts more than this. The rest are picked up on the next run.</div></div>
-            <input type="number" min={1} max={500} defaultValue={d.policy.max_emails_per_run} disabled={!admin} className="input w-24 h-9 tabular"
+            <input type="number" min={1} max={500} aria-label="Most emails per run" defaultValue={d.policy.max_emails_per_run} disabled={!admin} className="input w-24 h-9 tabular"
               onBlur={e => { const v = Number(e.target.value); if (v && v !== d.policy.max_emails_per_run) patch({ policy: { max_emails_per_run: v } }, `Limit set to ${v}`) }} />
           </div>
         </div>

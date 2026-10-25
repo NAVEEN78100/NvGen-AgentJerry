@@ -111,7 +111,7 @@ export function ApprovalReview() {
             {items.map(it => {
               const d = decs[it.id]
               return (
-                <li key={it.id}>
+                <li key={it.id} role="none">
                   <button role="option" aria-selected={sel === it.id} onClick={() => setSel(it.id)}
                     className={clsx('w-full text-left px-4 py-2.5 flex items-center gap-3 border-b border-line transition-colors', sel === it.id ? 'bg-brand-soft/60' : 'hover:bg-paper')}>
                     <span className={clsx('h-6 w-6 rounded-full grid place-items-center shrink-0 transition-colors',
