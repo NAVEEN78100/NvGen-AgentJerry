@@ -39,7 +39,7 @@ export function Quality() {
     <div>
       <PageHeader title="Engine quality" subtitle="How accurately Jerry turns a sentence into the right settings, measured against labelled instructions with known correct answers. Runs live on every page load — and as an automated test on every change." />
       <div className="grid gap-4 md:grid-cols-2">
-        <Score title="New phrasing (held-out set)" s={q.data.held_out} note="Written after the engine was tuned and never used to adjust it — the honest estimate for sentences it hasn’t seen." />
+        <Score title="New phrasing (held-out set)" s={q.data.held_out} note="Frozen before it was first scored and never used to adjust the engine — the honest estimate for sentences it hasn’t seen." />
         <Score title="Tuning set" s={q.data} note="Used while building the engine. A drop here means a change broke something that used to work (regression)." />
       </div>
       <p className="mt-3 text-xs text-ink-3 flex items-center gap-1.5"><Gauge className="h-3.5 w-3.5" />Offline engine, {q.data.ms} ms for all {q.data.cases + q.data.held_out.cases} instructions. {q.data.llm.enabled ? `Claude (${q.data.llm.model}) is also enabled for live requests.` : 'With an API key, Claude handles open-ended phrasing the rules miss.'}</p>

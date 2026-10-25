@@ -87,11 +87,32 @@ CASES: list[dict] = [
      "expect": {"purpose": "follow_up", "trigger": "manual", "filter_word": "cold"}},
     {"text": "Every Saturday at noon, thank customers who placed orders this week",
      "expect": {"purpose": "thank_you", "trigger": "weekly/saturday@12:00"}},
+    # --- round 2: "ones", nudges, Indian English ------------------------------------
+    {"text": "Every Monday open the leads sheet and write to the warm ones, show me before sending",
+     "expect": {"purpose": "custom", "trigger": "weekly/monday", "filter_word": "warm", "approval": True, "source": True}},
+    {"text": "Check the invoice tracker daily and chase the overdue ones",
+     "expect": {"purpose": "payment_reminder", "trigger": "daily", "filter_word": "overdue", "source": True}},
+    {"text": "Nudge cold leads every Wednesday at 11am",
+     "expect": {"purpose": "follow_up", "trigger": "weekly/wednesday@11:00", "filter_word": "cold"}},
+    {"text": "Ping clients with unpaid invoices on the first of every month",
+     "expect": {"purpose": "payment_reminder", "trigger": "monthly", "filter_word": "unpaid"}},
+    {"text": "Kindly send follow-ups to new leads every Monday and show me first",
+     "expect": {"purpose": "follow_up", "trigger": "weekly/monday", "filter_word": "new", "approval": True}},
+    {"text": "Every Tuesday follow up with new prospects; if they don't revert within 4 days, follow up again",
+     "expect": {"purpose": "follow_up", "trigger": "weekly/tuesday", "filter_word": "new", "sequence": "4/2"}},
+    {"text": "Do the needful: remind vendors about pending payments every Friday, polite tone",
+     "expect": {"purpose": "payment_reminder", "trigger": "weekly/friday", "filter_word": "pending", "tone": "formal"}},
+    {"text": "Every weekday at 9:30 am send interview invites to shortlisted candidates, after my approval",
+     "expect": {"purpose": "interview_invite", "trigger": "weekdays@09:30", "filter_word": "shortlisted", "approval": True}},
+    {"text": "Weekly on Mondays send a recap of new tickets to the support team",
+     "expect": {"purpose": "report", "trigger": "weekly/monday", "report_to": "support team"}},
+    {"text": "Send a warm welcome to new employees every Monday morning",
+     "expect": {"purpose": "welcome", "trigger": "weekly/monday@09:00", "filter_word": "new", "tone": "friendly"}},
 ]
 
-# Held-out set: written after the engine was tuned and never used to adjust it.
-# Its score is the honest estimate of accuracy on new phrasing.
-HELD_OUT: list[dict] = [
+# Round-1 held-out set. Its two misses ("the hot ones", "nudge") were fixed in
+# round 2, so it has been seen and now counts as tuning data.
+_ROUND1_HELD_OUT: list[dict] = [
     {"text": "Every Tuesday at 2pm, look at the leads tracker and email the hot ones a quick follow-up for me to approve",
      "expect": {"purpose": "follow_up", "trigger": "weekly/tuesday@14:00", "filter_word": "hot", "approval": True}},
     {"text": "Nudge clients with overdue invoices every Monday morning, professional tone",
@@ -132,4 +153,53 @@ HELD_OUT: list[dict] = [
      "expect": {"purpose": "follow_up", "trigger": "weekdays", "sequence": "2/4", "writeback": "Contacted"}},
     {"text": "I want something that writes to my clients",
      "expect": {"purpose": "custom", "trigger": None}},
+]
+
+CASES += _ROUND1_HELD_OUT
+
+# Held-out set (round 2): written and frozen before it was ever scored, and never
+# used to adjust the engine. Its score is the honest estimate on new phrasing.
+# Written by the developer, so a set from someone who has not seen the parser
+# would be stricter still.
+HELD_OUT: list[dict] = [
+    {"text": "Every Monday at 8:30am go through the prospects sheet and send the interested ones a short follow-up, I want to approve them",
+     "expect": {"purpose": "follow_up", "trigger": "weekly/monday@08:30", "filter_word": "interested", "tone": "concise", "approval": True, "source": True}},
+    {"text": "Remind tenants about unpaid rent on the 1st of each month",
+     "expect": {"purpose": "payment_reminder", "trigger": "monthly", "filter_word": "unpaid"}},
+    {"text": "Whenever I upload the applicants file, invite the shortlisted ones for an interview",
+     "expect": {"purpose": "interview_invite", "trigger": "file_updated", "filter_word": "shortlisted"}},
+    {"text": "Each Friday evening email my manager a summary of this week's deals",
+     "expect": {"purpose": "report", "trigger": "weekly/friday@18:00", "report_to": "manager"}},
+    {"text": "Send thank-you notes to won deals every Thursday at 3pm, friendly tone",
+     "expect": {"purpose": "thank_you", "trigger": "weekly/thursday@15:00", "filter_word": "won", "tone": "friendly"}},
+    {"text": "Follow up with leads that are unresponsive, every Tuesday",
+     "expect": {"purpose": "follow_up", "trigger": "weekly/tuesday", "filter_word": "unresponsive"}},
+    {"text": "Draft welcome emails for new students daily at 9am and let me check them first",
+     "expect": {"purpose": "welcome", "trigger": "daily@09:00", "filter_word": "new", "approval": True}},
+    {"text": "Chase late payments from vendors every weekday, formal",
+     "expect": {"purpose": "payment_reminder", "trigger": "weekdays", "filter_word": "late", "tone": "formal"}},
+    {"text": "Every Wednesday follow up with new leads from leads.csv and mention our webinar next week",
+     "expect": {"purpose": "follow_up", "trigger": "weekly/wednesday", "filter_word": "new", "source": True, "mention": True}},
+    {"text": "Send a monthly digest of open tickets to support.lead@brightpath.example",
+     "expect": {"purpose": "report", "trigger": "monthly", "email": "support.lead@brightpath.example"}},
+    {"text": "Email hot prospects a follow-up and if they don't reply in a week, follow up again",
+     "expect": {"purpose": "follow_up", "filter_word": "hot", "sequence": "7/2", "trigger": None}},
+    {"text": "Every Monday follow up with new leads and mark them as Emailed",
+     "expect": {"purpose": "follow_up", "trigger": "weekly/monday", "filter_word": "new", "writeback": "Emailed"}},
+    {"text": "automatically send reminders for overdue invoices every day at 10",
+     "expect": {"purpose": "payment_reminder", "trigger": "daily@10:00", "filter_word": "overdue", "approval": False}},
+    {"text": "Write to all customers every Sunday",
+     "expect": {"purpose": "custom", "trigger": "weekly/sunday"}},
+    {"text": "On Saturdays, thank new members for joining, sign it as Anita",
+     "expect": {"purpose": "thank_you", "trigger": "weekly/saturday", "filter_word": "new", "sender": "Anita"}},
+    {"text": "Kindly remind clients with pending invoices every Tuesday morning",
+     "expect": {"purpose": "payment_reminder", "trigger": "weekly/tuesday@09:00", "filter_word": "pending"}},
+    {"text": "Help me reach out to people",
+     "expect": {"purpose": "custom", "trigger": None}},
+    {"text": "Weekly report of new leads to the sales team, Mondays at 9",
+     "expect": {"purpose": "report", "trigger": "weekly/monday@09:00", "report_to": "sales team"}},
+    {"text": "Every weekday at noon, follow up with qualified leads in the CRM export after I review them",
+     "expect": {"purpose": "follow_up", "trigger": "weekdays@12:00", "filter_word": "qualified", "approval": True, "source": True}},
+    {"text": "Organise my calendar",
+     "expect": {"purpose": None}},
 ]
