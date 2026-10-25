@@ -114,7 +114,11 @@ cd backend && python -m pytest -q
 |---|---|---|
 | `ANTHROPIC_API_KEY` | empty | Enables the Claude engine |
 | `AGENTJERRY_DATABASE_URL` | SQLite in `backend/data` | e.g. a PostgreSQL URL |
-| `AGENTJERRY_JWT_SECRET` | dev value | **Change in production** |
+| `AGENTJERRY_JWT_SECRET` | dev value | **Change in production** (32+ random characters) |
+| `AGENTJERRY_SECRET_KEY` | falls back to the JWT secret | Encrypts stored secrets such as the SMTP password. Required in production |
+| `AGENTJERRY_ENV` | development | `production` makes the server refuse to start with default secrets or the demo seed on |
+| `AGENTJERRY_CORS_ORIGINS` | localhost:5173 | Comma-separated origins allowed to call the API from another host |
+| `AGENTJERRY_RATE_LIMIT_PER_MIN` | 300 | Write requests per minute per IP; 0 turns it off |
 | `AGENTJERRY_STEP_PACING_MS` | 550 | Minimum visible step time in the UI; set to 0 in production |
 | `AGENTJERRY_TZ` | Asia/Kolkata | Scheduler timezone |
 | `AGENTJERRY_SEED` | 1 | Seeds the demo workspace on first start |

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, ArrowLeft, BookOpen, Check, ChevronDown, Pencil, ShieldCheck, Undo2, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BookOpen, Check, ChevronDown, Pencil, ShieldCheck, Smartphone, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -91,7 +91,10 @@ export function ApprovalReview() {
           <h1 className="text-[26px] font-semibold">{ap.data?.status !== 'pending' ? 'Decided' : 'Review before sending'}</h1>
           <p className="mt-1 text-ink-2 text-[14px]">{a.title}</p>
         </div>
-        <div className="flex items-center gap-2 text-[13px] text-ink-2"><ShieldCheck className="h-4 w-4" style={{ color: HEX.approval }} />{a.reason}</div>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-[13px] text-ink-2"><ShieldCheck className="h-4 w-4" style={{ color: HEX.approval }} />{a.reason}</div>
+          {!readOnly && <Link to={`/approvals/${a.id}/swipe`} className="btn-secondary btn-sm"><Smartphone className="h-3.5 w-3.5" />Phone view</Link>}
+        </div>
       </div>
       {ap.data?.status === 'pending' && ap.data.can_decide === false && (
         <div className="mt-3 rounded-xl border border-f-trigger/40 bg-f-triggerbg/60 px-4 py-3 text-[13.5px]">{ap.data.blocked_reason} You can read the drafts, but only they can send them.</div>

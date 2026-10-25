@@ -31,6 +31,12 @@ export function SettingsPage() {
   const [saving, setSaving] = useState(false)
   const [reset, setReset] = useState(false)
   const [resetting, setResetting] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const sendTest = async () => {
+    setTesting(true)
+    try { const r = await api<{ to: string }>('/settings/test-email', { method: 'POST' }); toast.success(`Test email sent to ${r.to}. Check your inbox.`) }
+    catch (e: any) { toast.error(e.message) } finally { setTesting(false) }
+  }
   useEffect(() => { if (s.data) setSmtp({ port: 587, ...s.data.smtp }) }, [s.data])
 
   const patch = async (body: any, msg: string) => {
@@ -87,7 +93,11 @@ export function SettingsPage() {
             ))}
           </div>
         )}
-        {admin && <div className="mt-4"><button className="btn-primary" disabled={saving} onClick={() => patch({ smtp: { enabled: false, host: '', port: 587, username: '', from_email: '', from_name: '', ...smtp } }, smtp.enabled ? 'SMTP saved' : 'Using sandbox delivery')}>{saving ? <Spinner /> : null}Save delivery settings</button></div>}
+        {admin && <div className="mt-4 flex flex-wrap items-center gap-2">
+          <button className="btn-primary" disabled={saving} onClick={() => patch({ smtp: { enabled: false, host: '', port: 587, username: '', from_email: '', from_name: '', ...smtp } }, smtp.enabled ? 'SMTP saved' : 'Using sandbox delivery')}>{saving ? <Spinner /> : null}Save delivery settings</button>
+          {d.smtp.enabled && <button className="btn-secondary" disabled={testing || saving} onClick={sendTest}>{testing ? <Spinner /> : <Mail className="h-4 w-4" />}Send test email to me</button>}
+        </div>}
+        {admin && d.smtp.enabled && <p className="mt-2 text-xs text-ink-3">The test goes to your own address through the saved settings. Save first if you changed anything.</p>}
       </section>
 
       <DoNotContact />

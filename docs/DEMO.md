@@ -39,6 +39,7 @@ Click **Preview the drafts**. Show that each email is personal: the event they m
 - **Review drafts**: press **A** twelve times, then **R** three times (or click). Edit one subject line to show editing.
 - **Send 12 approved**. The run finishes: 12 sent, 3 rejected.
 - **Open outbox**: the 12 emails, exactly as approved (sandbox: nothing left the machine).
+- *Phone moment (optional):* on the review page press **Phone view**, or open `http://<laptop-ip>:8000/approvals/<id>/swipe` on a phone on the same Wi-Fi. Swipe right to approve, left to reject, tap undo, then **Send N approved**. Same safety checks as the desktop review.
 
 ## 6. Memory: the "next Monday" moment (1 min)
 Go back to the agent → **Run now** again. Open **Skip leads already contacted**: 12 names are struck through. Only the 3 you rejected come back.
@@ -58,17 +59,18 @@ Show the **Memory** tab with **Forget**.
 ## 8. Team, insights, quality (1 min)
 - **Team**: Arun (finance) built the invoice agent; Priya approves it. Signed in as Arun, the approval is read-only: "assigned to Priya".
 - **Insights**: the funnel (reviewed → approved → sent → replied → interested), per-agent rates, and suggestions you can apply with one click.
-- **Engine quality**: 97% field accuracy on 20 instructions the engine had never seen; the two misses are shown openly.
+- **Engine quality**: 98.6% field accuracy on 20 instructions frozen before they were ever scored; the one miss is shown openly. The tuning set is 70 instructions, including Indian English ("kindly", "revert", "do the needful").
 - Press **Ctrl+K** anywhere: jump to pages and agents, or type a task to build it.
 
 ## 9. Trust & audit (1 min)
 - **Approvals**: open the finance batch and show a payment reminder grounded in the late-fee policy.
 - **Activity log**: who built, tested, approved and sent what, and when.
-- **Settings**: safety policy toggles, sandbox vs SMTP, tool catalogue (sensitive tools marked with a lock), AI engine (offline now, Claude with one env var).
+- **Settings**: safety policy toggles, sandbox vs SMTP (with **Send test email to me**; the password is stored encrypted), tool catalogue (sensitive tools marked with a lock), AI engine (offline now, Claude with one env var).
 
 ## Likely questions
+- **"Is it safe to put online?"** Not yet a full production setup, but the basics are in: encrypted SMTP password, sign-in lockout, rate limits, upload checks, security headers, and a start-up check that refuses unsafe production settings. Next: hosting, PostgreSQL and refresh-token sessions.
 - **"Is it just templates?"** The understanding, checklist, planner and validator are generic. With an API key, Claude writes the drafts; the offline engine covers the demo without internet. Either way, the AI only proposes and deterministic code validates and executes.
 - **"What stops it sending something bad?"** Three layers: validator (no send step without an approval gate), content safety check, and `email.send` refusing anything not approved in the database. A test tampers with a workflow to bypass approval, and it is blocked.
 - **"Retries / duplicates?"** Every email has an idempotency key, and memory records only what was actually sent.
-- **"How is it tested?"** `pytest` runs the design document's Section 11 scenario end to end. 15 tests cover sequences, replies, write-back, team routing, insights and the engine-quality regression. The Engine quality page shows accuracy on held-out instructions.
+- **"How is it tested?"** `pytest` runs the design document's Section 11 scenario end to end. The suite covers sequences, replies, write-back, team routing, insights, knowledge (Word and PDF pages), security (every id route called as another workspace is refused; lockout; encrypted secrets; upload checks) and the engine-quality regression. GitHub Actions runs it on every push. The Engine quality page shows accuracy on held-out instructions.
 - **"Does it spam people?"** No. It enforces a do-not-contact list, stops sequences on any reply, caps emails per run, requires approval, and auto-pauses after repeated failures.

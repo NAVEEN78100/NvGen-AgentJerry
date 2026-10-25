@@ -20,6 +20,7 @@ import { RunView } from './pages/RunView'
 import { Runs } from './pages/Runs'
 import { SettingsPage } from './pages/Settings'
 import { Studio } from './pages/Studio'
+import { SwipeReview } from './pages/SwipeReview'
 
 export default function App() {
   const { user, loading } = useAuth()
@@ -28,6 +29,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Navigate to="/" replace />} />
+      <Route path="approvals/:approvalId/swipe" element={<SwipeReview />} />
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="studio" element={<Studio />} />

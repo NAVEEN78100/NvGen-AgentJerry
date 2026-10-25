@@ -79,6 +79,8 @@ Thread-pool runner; state is persisted after every step (resumable).
   - `email.send` re-checks approvals in the database (defence in depth)
 
 ### M7. Human approval ✅
+**Phone view** (`/approvals/:id/swipe`) ✅: one draft per screen, swipe right to approve and left to reject, large buttons and undo. It posts to the same decision endpoint, so every server-side check still applies.
+
 An inbox of pending batches. Review screen:
 - per-draft approve/reject
 - edit the recipient, subject and body
@@ -93,9 +95,9 @@ Submission is refused until every draft has a decision.
 A per-agent memory of who was handled, with purpose-aware cool-downs. A memory tab lets you **forget** a person (they're included next run) or clear everything (with a warning).
 
 ### M9. Knowledge base (RAG) ✅
-Upload PDF/TXT/MD. Documents are split into section-aware, overlapping chunks and searched with BM25.
+Upload PDF, Word (.docx), TXT or MD. Documents are split into section-aware, overlapping chunks and searched with BM25.
 - Each agent attaches only the documents relevant to its department (sales → product brief, finance → payment terms, HR → hiring process).
-- Drafts carry **citations**.
+- Drafts carry **citations**; PDF citations include the page number ("Pricing · p. 3").
 - "Mention X" requests pull the exact fact from your documents.
 - A search tester is built into the UI.
 
@@ -112,12 +114,14 @@ CSV/XLSX upload with encoding and delimiter sniffing, duplicate-header handling,
 ### M12. Safety layer ✅
 - **Workspace policy:** approval required for external email (on by default); internal approval optional; emails-per-run cap.
 - **Content checks:** invalid addresses, duplicate recipients, unfilled placeholders, generic greetings, risky wording ("guaranteed", "wire money", "password").
+- **Hardening (round 1) ✅:** SMTP password encrypted at rest (Fernet, `AGENTJERRY_SECRET_KEY`; old plaintext values encrypted on start); sign-in lockout after 5 failures per email / 20 per IP for 15 minutes; write requests rate limited per IP; new passwords need 10+ characters and can't be common; uploads must match their extension (macro workbooks refused, 50k rows / 200 columns cap); write-back neutralises formula injection; CSP, frame, nosniff and (production) HSTS headers; CORS from `AGENTJERRY_CORS_ORIGINS`; the server refuses to start with `AGENTJERRY_ENV=production` and a default secret or the demo seed on. A test calls all 32 id-taking routes as another workspace and every one is refused.
+- *Next:* short-lived access tokens + refresh cookie, audit-log retention and CSV export. ⬜
 
 ### M13. Scheduler ✅ (🟡 real-time firing not observed in tests)
 Weekly, weekday, daily and monthly cron triggers in the workspace timezone. Jobs are synced on go-live, pause, edit and restart. The next run time is shown in the UI. A scheduled run is skipped (with a notification) while the previous one awaits approval.
 
 ### M14. Delivery: outbox & SMTP ✅ / 🟡
-The sandbox outbox is verified. SMTP code is written but not exercised against a real mail server in this build.
+The sandbox outbox is verified. SMTP code is written but not exercised against a real mail server in this build. Settings now has **Send test email to me** to check a saved SMTP setup in one click.
 
 ### M15. Notifications & audit ✅
 In-app notifications (approval needed, run finished/failed) and a full audit log of who built, tested, approved and sent what.
@@ -143,7 +147,8 @@ Safety policy, email delivery, AI engine status, tool catalogue, reset demo work
 | **Insights + suggestions** ✅ | Approval, edit and reply rates, funnel, weekly trend; one-click fixes | Done |
 | **Health guard** ✅ | Auto-pause after 3 failed live runs in a row | Done |
 | **Recipes: duplicate / export / import** ✅ | Share a working agent with a colleague or another workspace | Done |
-| **Evaluation harness** ✅ | Tuning set (40) + held-out set (20); 97% field accuracy on unseen phrasing | Done |
+| **Evaluation harness** ✅ | Round 2: tuning set 70 (100%); a fresh held-out set of 20, frozen before it was scored: 98.6% of fields, 19/20 instructions | Done |
+| **CI** ✅ | GitHub Actions: backend tests, type check, frontend build, dependency audits (report-only for now) | Done |
 | **Command palette + onboarding checklist** ✅ | Faster navigation; first-time users see the next step | Done |
 | **Real inbox connectors** (Gmail/Outlook OAuth) | Replace sandbox replies with live mailbox reading | Next |
 | **Proactive suggestions** ("You send this every Monday, want an agent?") | From the document's future scope; needs email/calendar connectors | Medium |
@@ -165,8 +170,8 @@ Safety policy, email delivery, AI engine status, tool catalogue, reset demo work
 | 7. Intelligence | Evaluation set, proactive suggestions, analytics-driven tuning | ⬜ |
 
 ## 6. Known limitations (be upfront in reviews)
-- The offline engine understands the common patterns (follow-ups, reminders, invitations, reports, sequences, write-back, event triggers). It scores 97% field accuracy on the held-out set; the known misses are listed on the Engine quality page. Open-ended requests need the Claude engine.
+- The offline engine understands the common patterns (follow-ups, reminders, invitations, reports, sequences, write-back, event triggers). Round 2 fixed the round-1 misses ("the hot ones", "nudge") with general rules and moved that set into tuning, since it had been seen. A new held-out set, frozen before scoring, gives 98.6% of fields (19/20 instructions; the miss is "after I review them" not read as approval). It was written by the developer, so a set from someone who hasn't seen the parser would be a stricter test. Open-ended requests need the Claude engine.
 - Replies are recorded in the sandbox ("Simulate a reply") or through the inbound-email webhook. A live Gmail/Outlook mailbox connector isn't built yet.
 - SMTP delivery and real-time schedule firing are implemented but were not observed end to end in this build.
-- Secrets (SMTP password) are stored in the database for the demo. Production should use a secret manager.
+- The SMTP password is encrypted in the database; the key comes from `AGENTJERRY_SECRET_KEY`. Losing or changing that key means re-entering the password.
 - No dark mode yet.
