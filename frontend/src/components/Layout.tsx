@@ -72,7 +72,7 @@ function Sidebar({ pending, replies, onNavigate }: { pending: number; replies: n
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-semibold truncate">{user?.name}</div>
-            <div className="text-2xs text-ink-3 truncate">{user?.title} · {org?.name}</div>
+            <div className="text-2xs text-ink-3 truncate">{[user?.title, org?.name].filter(Boolean).join(" · ")}</div>
           </div>
           <button className="btn-ghost btn-sm !px-1.5" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut className="h-4 w-4" /></button>
         </div>

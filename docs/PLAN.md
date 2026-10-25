@@ -35,7 +35,10 @@ Describe ─▶ Understand ─▶ Clarify ─▶ Plan ─▶ Validate ─▶ Tes
 ### M1. Authentication & workspace ✅
 JWT sign-in, organisations (multi-tenant `org_id` on every query), roles (admin/member), PBKDF2 password hashing. Admin-only settings.
 - **Self-service accounts ✅:** email invites (single-use link, 7 days; the person sets their own name and password), forgot password (single-use link, 30 minutes; the same answer whether or not the email has an account, capped at 3 requests an hour), deactivating a member (signed out on the next request, history kept, their waiting approvals and approver roles move to the admin who deactivated them; can be turned back on). Only a hash of each link is stored. In sandbox mode the invite link is shown to the admin, and a reset link is written to the server window (never in production).
-*Next:* Google sign-in (needs a Google OAuth client), session list. ⬜
+- **Sessions ✅:** access tokens last 15 minutes and name their session; an httpOnly, SameSite=strict refresh cookie (30 days, replaced on every use, only its hash stored) renews them silently. Sign out ends the session on the server at once; Team shows your signed-in devices with sign out per device and "sign out everywhere else"; a password reset or deactivation ends every session.
+- **First-run setup ✅:** with no workspace on the server (demo seed off), the sign-in page becomes "Create your workspace" (company, name, email, password). It is refused once any workspace exists.
+- **Activity log ✅:** admins download it as CSV (formula-safe); entries older than the workspace's retention (30–3650 days, default 365) are removed nightly, along with expired sessions and links.
+*Next:* Google sign-in (needs a Google OAuth client). ⬜
 
 ### M2. Agent Studio: requirement understanding ✅
 - Parses an instruction into: purpose, entity, trigger (day/time/frequency), data source, filter word, approval intent, tone, recipient, sign-off, "mention X" requests.

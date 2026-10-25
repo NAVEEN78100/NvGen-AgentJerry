@@ -119,8 +119,10 @@ cd backend && python -m pytest -q
 | `AGENTJERRY_ENV` | development | `production` makes the server refuse to start with default secrets or the demo seed on |
 | `AGENTJERRY_CORS_ORIGINS` | localhost:5173 | Comma-separated origins allowed to call the API from another host |
 | `AGENTJERRY_RATE_LIMIT_PER_MIN` | 300 | Write requests per minute per IP; 0 turns it off |
+| `AGENTJERRY_ACCESS_TTL_MINUTES` | 15 | How long an access token lasts before it renews from the sign-in cookie |
+| `AGENTJERRY_REFRESH_TTL_DAYS` | 30 | How long a device stays signed in without being used |
 | `AGENTJERRY_PUBLIC_URL` | http://localhost:8000 | Address used in emailed invite and reset links |
 | `AGENTJERRY_INBOX_SYNC_MINUTES` | 5 | How often a connected mailbox is checked for replies |
 | `AGENTJERRY_STEP_PACING_MS` | 550 | Minimum visible step time in the UI; set to 0 in production |
 | `AGENTJERRY_TZ` | Asia/Kolkata | Scheduler timezone |
-| `AGENTJERRY_SEED` | 1 | Seeds the demo workspace on first start |
+| `AGENTJERRY_SEED` | 1 | Seeds the demo workspace on first start. With `0`, a new server opens on **Create your workspace** |

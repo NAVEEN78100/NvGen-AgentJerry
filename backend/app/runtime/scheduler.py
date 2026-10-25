@@ -71,6 +71,9 @@ def start() -> None:
     from .inbox import sync_all
     _scheduler.add_job(sync_all, "interval", minutes=INBOX_SYNC_MINUTES, id="inbox-sync", replace_existing=True,
                        max_instances=1, coalesce=True)
+    from . import housekeeping
+    _scheduler.add_job(housekeeping.run, CronTrigger(hour=3, minute=0, timezone=TZ), id="housekeeping",
+                       replace_existing=True, misfire_grace_time=6 * 3600, coalesce=True)
     with session_scope() as db:
         for a in db.scalars(select(Agent).where(Agent.status == "deployed")):
             sync(a)

@@ -14,7 +14,7 @@ type S = {
   policy: { require_approval_external: boolean; require_approval_internal: boolean; max_emails_per_run: number; four_eyes: boolean }
   smtp: { enabled?: boolean; host?: string; port?: number; username?: string; password?: string; from_email?: string; from_name?: string; read_replies?: boolean }
   inbox: { last_synced_at: string | null; last_error: string | null; last_counts: Record<string, number> }
-  workspace: { name: string; minutes_per_email: number; meeting_times: string[]; meeting_minutes: number }
+  workspace: { name: string; minutes_per_email: number; meeting_times: string[]; meeting_minutes: number; audit_retention_days: number }
   engine: { provider: string; model: string | null; enabled: boolean }
   inbound_key: string | null
   tools: { name: string; label: string; category: string; description: string; sensitive: boolean; integration: string }[]
@@ -92,6 +92,9 @@ export function SettingsPage() {
               <p className="mt-1 text-xs text-ink-3">Offered on the next working days, with real dates.</p></div>
             <div><label className="label" htmlFor="ws-len">Call length (minutes)</label>
               <input id="ws-len" type="number" min={5} max={180} className="input tabular" value={ws.meeting_minutes} disabled={!admin} onChange={e => setWs({ ...ws, meeting_minutes: Number(e.target.value) })} /></div>
+            <div><label className="label" htmlFor="ws-ret">Keep the activity log for (days)</label>
+              <input id="ws-ret" type="number" min={30} max={3650} className="input tabular" value={ws.audit_retention_days} disabled={!admin} onChange={e => setWs({ ...ws, audit_retention_days: Number(e.target.value) })} />
+              <p className="mt-1 text-xs text-ink-3">Older entries are removed each night. Between 30 and 3650 days; download the log first if you need a copy.</p></div>
           </div>
           {admin && <button className="btn-primary mt-4" disabled={saving || ws.name.trim().length < 2} onClick={async () => { await patch({ workspace: ws }, 'Workspace saved'); refresh() }}>{saving ? <Spinner /> : null}Save workspace</button>}
         </section>

@@ -22,7 +22,10 @@ IS_PRODUCTION = ENV == "production"
 
 DEFAULT_JWT_SECRET = "change-me-in-production-agentjerry"
 JWT_SECRET = os.getenv("AGENTJERRY_JWT_SECRET", DEFAULT_JWT_SECRET)
-JWT_TTL_HOURS = int(os.getenv("AGENTJERRY_JWT_TTL_HOURS", "72"))
+# Access tokens are short; the refresh cookie keeps people signed in on a device.
+ACCESS_TTL_MINUTES = int(os.getenv("AGENTJERRY_ACCESS_TTL_MINUTES", "15"))
+REFRESH_TTL_DAYS = int(os.getenv("AGENTJERRY_REFRESH_TTL_DAYS", "30"))
+REFRESH_COOKIE = "aj_refresh"
 
 # Key for encrypting stored secrets (SMTP password, OAuth tokens). Required in
 # production; in development it falls back to the JWT secret.

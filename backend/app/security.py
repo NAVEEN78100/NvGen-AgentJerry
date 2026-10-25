@@ -8,14 +8,17 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 
+import secrets
+
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
-from .config import JWT_SECRET, JWT_TTL_HOURS
+from . import config
+from .config import JWT_SECRET
 from .db import get_db
-from .models import AuditEvent, Notification, User  # noqa: F401
+from .models import AuditEvent, AuthSession, Notification, User  # noqa: F401
 
 _ITER = 240_000
 _bearer = HTTPBearer(auto_error=False)
@@ -107,14 +110,44 @@ def clear_login_failures(email: str) -> None:
         _hits.pop(f"login:{email}", None)
 
 
-def create_token(user: User) -> str:
+def create_token(user: User, session_id: str | None = None) -> str:
+    """Short-lived access token. It names its session, so ending the session ends access."""
     payload = {
         "sub": user.id,
         "org": user.org_id,
         "role": user.role,
-        "exp": datetime.now(timezone.utc) + timedelta(hours=JWT_TTL_HOURS),
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=config.ACCESS_TTL_MINUTES),
     }
+    if session_id:
+        payload["sid"] = session_id
     return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def set_refresh_cookie(response: Response, value: str) -> None:
+    response.set_cookie(config.REFRESH_COOKIE, value, max_age=config.REFRESH_TTL_DAYS * 86400, httponly=True,
+                        secure=config.IS_PRODUCTION, samesite="strict", path="/api/auth")
+
+
+def clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(config.REFRESH_COOKIE, path="/api/auth")
+
+
+def start_session(db: Session, user: User, request: Request, response: Response) -> str:
+    """Sign a person in on this device: a new session, its refresh cookie, and an access token."""
+    refresh = secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    s = AuthSession(org_id=user.org_id, user_id=user.id, token_hash=token_hash(refresh),
+                    user_agent=(request.headers.get("user-agent") or "")[:300],
+                    ip=(request.client.host if request.client else "")[:64],
+                    created_at=now, last_used_at=now, expires_at=now + timedelta(days=config.REFRESH_TTL_DAYS))
+    db.add(s)
+    db.flush()
+    set_refresh_cookie(response, refresh)
+    return create_token(user, s.id)
 
 
 def current_user(
@@ -134,7 +167,21 @@ def current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Account not found.")
     if user.active is False:  # takes effect on the next request, not when the token expires
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account was deactivated. Ask a workspace admin.")
+    sid = payload.get("sid")
+    if sid:
+        s = db.get(AuthSession, sid)
+        if s is None or s.revoked_at is not None or s.user_id != user.id:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "You were signed out. Sign in again.")
     return user
+
+
+def current_session_id(creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> str | None:
+    if creds is None:
+        return None
+    try:
+        return jwt.decode(creds.credentials, JWT_SECRET, algorithms=["HS256"], options={"verify_exp": False}).get("sid")
+    except jwt.PyJWTError:
+        return None
 
 
 def allow(key: str, limit: int, window_s: float) -> bool:

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, getToken, setToken } from './api'
+import { api, getToken, renew, setToken } from './api'
 
 interface User { id: string; name: string; email: string; role: string; title: string }
 interface AuthState {
@@ -21,7 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
-    if (!getToken()) { setLoading(false); return }
+    if (!getToken() && !(await renew())) { setLoading(false); return }
     try {
       const me = await api('/auth/me')
       setUser(me.user); setOrg(me.org); setEngine(me.engine)
@@ -41,7 +41,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await load()
   }
   const signInWithToken = async (token: string) => { setToken(token); await load() }
-  const logout = () => { setToken(null); setUser(null); setOrg(null) }
+  const logout = () => {
+    api('/auth/logout', { method: 'POST' }).catch(() => undefined)  // ends the session on the server too
+    setToken(null); setUser(null); setOrg(null)
+  }
 
   return <Ctx.Provider value={{ user, org, engine, loading, login, signInWithToken, refresh: load, logout }}>{children}</Ctx.Provider>
 }

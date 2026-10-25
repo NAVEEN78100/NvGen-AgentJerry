@@ -1,4 +1,4 @@
-import { Copy, KeyRound, Mail, UserPlus, Users } from 'lucide-react'
+import { Copy, KeyRound, Laptop, Mail, UserPlus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ErrorNote, Modal, PageHeader, Skeleton, Spinner } from '../components/ui'
@@ -26,6 +26,15 @@ export function Team() {
   const [confirm, setConfirm] = useState<Member | null>(null)
   const [busy, setBusy] = useState(false)
   const [pw, setPw] = useState({ current: '', new: '' })
+  const devices = useApi<{ id: string; device: string; ip: string; signed_in_at: string; last_used_at: string; current: boolean }[]>('/auth/sessions')
+  const endDevice = async (id: string) => {
+    try { await api(`/auth/sessions/${id}`, { method: 'DELETE' }); toast.success('Signed out that device'); devices.reload() }
+    catch (e: any) { toast.error(e.message) }
+  }
+  const endOthers = async () => {
+    try { const r = await api<{ ended: number }>('/auth/sessions/sign-out-others', { method: 'POST' }); toast.success(r.ended ? `Signed out ${r.ended} other device${r.ended === 1 ? '' : 's'}` : 'No other devices were signed in'); devices.reload() }
+    catch (e: any) { toast.error(e.message) }
+  }
 
   const invite = async () => {
     setBusy(true)
@@ -97,6 +106,26 @@ export function Team() {
           <div><label className="label" htmlFor="new">New password</label><input id="new" type="password" className="input" minLength={10} value={pw.new} onChange={e => setPw(p => ({ ...p, new: e.target.value }))} required autoComplete="new-password" /><p className="mt-1 text-xs text-ink-3">At least 10 characters, and not a common password.</p></div>
           <div><button className="btn-secondary" disabled={busy || pw.new.length < 10}>Change password</button></div>
         </form>
+      </section>
+
+      <section className="card p-5 mt-6 max-w-[720px]">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="flex-1 flex items-center gap-2 text-[15px] font-semibold"><Laptop className="h-4 w-4 text-ink-2" />Your signed-in devices</h2>
+          {(devices.data?.length || 0) > 1 && <button className="btn-secondary btn-sm" onClick={endOthers}>Sign out everywhere else</button>}
+        </div>
+        {devices.error && <div className="mt-3"><ErrorNote message={devices.error} onRetry={devices.reload} /></div>}
+        <ul className="mt-3 divide-y divide-line">
+          {devices.data?.map(d => (
+            <li key={d.id} className="flex items-center gap-3 py-2.5 text-[13.5px]">
+              <span className="flex-1 min-w-0">
+                <span className="font-semibold">{d.device}</span>{d.current && <span className="ml-2 text-2xs font-semibold text-f-action">This device</span>}
+                <span className="block text-xs text-ink-3">Signed in {timeAgo(d.signed_in_at)} · last active {timeAgo(d.last_used_at)}{d.ip ? ` · ${d.ip}` : ''}</span>
+              </span>
+              {!d.current && <button className="btn-ghost btn-sm" onClick={() => endDevice(d.id)}>Sign out</button>}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-xs text-ink-3">You stay signed in on a device for up to 30 days of inactivity. Resetting your password signs out every device.</p>
       </section>
 
       <Modal open={inviting} onClose={() => setInviting(false)} title="Invite someone"

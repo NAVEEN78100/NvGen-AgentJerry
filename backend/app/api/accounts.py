@@ -12,7 +12,7 @@ import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..db import get_db
 from ..models import AccountToken, Agent, Approval, Organization, User
-from ..security import allow, audit, create_token, hash_password, notify, password_problem, require_admin
+from ..security import allow, audit, hash_password, notify, password_problem, require_admin, start_session
 from ..tools.email_transport import DeliveryError, deliver, smtp_config
 from ..tools.spreadsheet import EMAIL_RE
 from . import serialize as S
@@ -132,7 +132,7 @@ class AcceptIn(BaseModel):
 
 
 @router.post("/auth/invite/{token}")
-def invite_accept(token: str, body: AcceptIn, db: Session = Depends(get_db)):
+def invite_accept(token: str, body: AcceptIn, request: Request, response: Response, db: Session = Depends(get_db)):
     _, user = _redeem(db, token, "invite", consume=False)
     problem = password_problem(body.password, user.email)
     if problem:
@@ -142,8 +142,9 @@ def invite_accept(token: str, body: AcceptIn, db: Session = Depends(get_db)):
     org = db.get(Organization, user.org_id)
     audit(db, org.id, user.name, "team.joined", "user", user.id, f"{user.name} accepted the invite")
     notify(db, org.id, "info", f"{user.name} joined the workspace", "", "/team")
+    access = start_session(db, user, request, response)
     db.commit()
-    return {"token": create_token(user), "user": S.user_out(user), "org": {"id": org.id, "name": org.name}}
+    return {"token": access, "user": S.user_out(user), "org": {"id": org.id, "name": org.name}}
 
 
 # ------------------------------------------------------------------ forgot password
@@ -196,9 +197,46 @@ def reset(token: str, body: ResetIn, db: Session = Depends(get_db)):
         raise HTTPException(422, problem)
     _redeem(db, token, "reset", consume=True)
     user.password_hash = hash_password(body.password)
+    from .sessions import revoke_all
+    revoke_all(db, user.id)  # a reset signs out every device, in case the old password leaked
     audit(db, user.org_id, user.name, "auth.password_reset", "user", user.id, "Reset password by email link")
     db.commit()
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ first-run setup
+class SetupIn(BaseModel):
+    company: str = Field(min_length=2, max_length=120)
+    name: str = Field(min_length=2, max_length=120)
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(max_length=200)
+
+
+@router.post("/setup")
+def setup(body: SetupIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Create the first workspace and its admin. Only works while no workspace exists,
+    so a real company can start without the demo data."""
+    if db.scalars(select(Organization)).first():
+        raise HTTPException(409, "This server already has a workspace. Sign in, or ask its admin for an invite.")
+    email = body.email.strip().lower()
+    if not EMAIL_RE.match(email):
+        raise HTTPException(422, "Enter a valid email address.")
+    problem = password_problem(body.password, email)
+    if problem:
+        raise HTTPException(422, problem)
+    org = Organization(name=body.company.strip(), plan="team",
+                       settings={"policy": {"require_approval_external": True, "require_approval_internal": False,
+                                            "max_emails_per_run": 50}})
+    db.add(org)
+    db.flush()
+    user = User(org_id=org.id, name=body.name.strip(), email=email, title="", role="admin",
+                password_hash=hash_password(body.password))
+    db.add(user)
+    db.flush()
+    access = start_session(db, user, request, response)
+    audit(db, org.id, user.name, "workspace.created", "organization", org.id, f"Created the {org.name} workspace")
+    db.commit()
+    return {"token": access, "user": S.user_out(user), "org": {"id": org.id, "name": org.name}}
 
 
 # ------------------------------------------------------------------ deactivate / reactivate
@@ -223,6 +261,8 @@ def deactivate(member_id: str, user: User = Depends(require_admin), db: Session 
         a.approver_id = user.id
     for t in db.scalars(select(AccountToken).where(AccountToken.user_id == m.id, AccountToken.used_at.is_(None))):
         t.used_at = _now()  # outstanding invite or reset links stop working
+    from .sessions import revoke_all
+    revoke_all(db, m.id)
     audit(db, user.org_id, user.name, "team.deactivated", "user", m.id,
           f"Deactivated {m.name}" + (f"; {moved} pending approval{'s' if moved != 1 else ''} moved to {user.name}" if moved else ""))
     if moved:

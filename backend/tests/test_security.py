@@ -55,6 +55,8 @@ def _first_org_ids(client, auth):
         mem = db.scalars(select(M.MemoryEntry).join(M.Agent, M.Agent.id == M.MemoryEntry.agent_id)
                          .where(M.Agent.org_id == org_id)).first()
         ids["entry_id"] = str(mem.id) if mem else "0"
+        ses = db.scalars(select(M.AuthSession).where(M.AuthSession.org_id == org_id)).first()
+        ids["session_id"] = ses.id  # a real signed-in device of Naveen's
         ids["token"] = "guessed-not-issued-token"  # invite/reset links: a guess must be refused
     return ids
 

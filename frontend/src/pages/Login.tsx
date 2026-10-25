@@ -34,10 +34,11 @@ const EXAMPLES = [
 ]
 
 export function Login() {
-  const { user, login } = useAuth()
+  const { user, login, signInWithToken } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [pub, setPub] = useState<{ workspace: string | null; demo_accounts: { email: string; label: string }[]; demo_password?: string | null } | null>(null)
+  const [pub, setPub] = useState<{ workspace: string | null; demo_accounts: { email: string; label: string }[]; demo_password?: string | null; needs_setup?: boolean } | null>(null)
+  const [setup, setSetup] = useState({ company: '', name: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ex, setEx] = useState(0)
@@ -62,7 +63,8 @@ export function Login() {
     e.preventDefault()
     setBusy(true); setError(null)
     try {
-      if (forgot) setSentMsg((await api<{ message: string }>('/auth/forgot', { body: { email } })).message)
+      if (pub?.needs_setup) await signInWithToken((await api<{ token: string }>('/setup', { body: { ...setup, email, password } })).token)
+      else if (forgot) setSentMsg((await api<{ message: string }>('/auth/forgot', { body: { email } })).message)
       else await login(email, password)
     } catch (err: any) { setError(err.message) } finally { setBusy(false) }
   }
@@ -106,23 +108,27 @@ export function Login() {
             <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="#26337A" /><path d="M11 9.5h10v2.6h-3.4v8.1c0 2.9-1.7 4.6-4.6 4.6-1 0-1.9-.2-2.6-.5l.5-2.5c.5.2 1 .3 1.6.3 1.2 0 1.8-.7 1.8-2.1v-7.9H11z" fill="#fff" /><circle cx="23" cy="21.5" r="2.3" fill="#F5B83D" /></svg>
             <span className="font-display text-[19px] font-semibold">NvGen-AgentJerry</span>
           </div>
-          <h2 className="text-[26px] font-semibold">{forgot ? 'Reset your password' : 'Sign in'}</h2>
-          <p className="mt-1 text-ink-2">{forgot ? 'We’ll email you a link to choose a new one.' : (pub?.workspace ? `to the ${pub.workspace} workspace.` : 'to your workspace.')}</p>
+          <h2 className="text-[26px] font-semibold">{pub?.needs_setup ? 'Create your workspace' : forgot ? 'Reset your password' : 'Sign in'}</h2>
+          <p className="mt-1 text-ink-2">{pub?.needs_setup ? 'This server is new. Set up your company and your admin account.' : forgot ? 'We’ll email you a link to choose a new one.' : (pub?.workspace ? `to the ${pub.workspace} workspace.` : 'to your workspace.')}</p>
           <div className="mt-8 space-y-4">
+            {pub?.needs_setup && (<>
+              <div><label className="label" htmlFor="company">Company name</label><input id="company" className="input" value={setup.company} onChange={e => setSetup(s => ({ ...s, company: e.target.value }))} required minLength={2} autoComplete="organization" /></div>
+              <div><label className="label" htmlFor="fullname">Your name</label><input id="fullname" className="input" value={setup.name} onChange={e => setSetup(s => ({ ...s, name: e.target.value }))} required minLength={2} autoComplete="name" /></div>
+            </>)}
             <div>
               <label className="label" htmlFor="email">Work email</label>
               <input id="email" className="input" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
             </div>
             {!forgot && (
               <div>
-                <div className="flex items-baseline justify-between"><label className="label" htmlFor="pw">Password</label>
-                  <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => { setForgot(true); setError(null); setSentMsg(null) }}>Forgot password?</button></div>
+                <div className="flex items-baseline justify-between"><label className="label" htmlFor="pw">{pub?.needs_setup ? 'Choose a password' : 'Password'}</label>
+                  {!pub?.needs_setup && <button type="button" className="text-xs font-semibold text-brand hover:underline" onClick={() => { setForgot(true); setError(null); setSentMsg(null) }}>Forgot password?</button>}</div>
                 <input id="pw" className="input" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
               </div>
             )}
             {error && <p role="alert" className="text-[13px] text-f-approval">{error}</p>}
             {sentMsg && <p role="status" className="rounded-lg bg-f-actionbg/70 px-3 py-2 text-[13px]">{sentMsg}</p>}
-            <button className="btn-primary btn-lg w-full" disabled={busy}>{busy ? <Spinner /> : forgot ? 'Email me a reset link' : <>Sign in <ArrowRight className="h-4 w-4" /></>}</button>
+            <button className="btn-primary btn-lg w-full" disabled={busy}>{busy ? <Spinner /> : pub?.needs_setup ? <>Create workspace <ArrowRight className="h-4 w-4" /></> : forgot ? 'Email me a reset link' : <>Sign in <ArrowRight className="h-4 w-4" /></>}</button>
             {forgot && <button type="button" className="w-full text-[13px] font-semibold text-ink-2 hover:text-ink" onClick={() => { setForgot(false); setSentMsg(null); setError(null) }}>Back to sign in</button>}
           </div>
           {!!pub?.demo_accounts.length && (

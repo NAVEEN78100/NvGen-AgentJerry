@@ -28,7 +28,8 @@ def default_policy(org: Organization) -> dict[str, Any]:
     return p
 
 
-DEFAULT_WORKSPACE = {"minutes_per_email": None, "meeting_times": ["11:00", "15:00"], "meeting_minutes": 20}
+DEFAULT_WORKSPACE = {"minutes_per_email": None, "meeting_times": ["11:00", "15:00"], "meeting_minutes": 20,
+                     "audit_retention_days": 365}
 
 
 def workspace_prefs(org: Organization | None) -> dict[str, Any]:

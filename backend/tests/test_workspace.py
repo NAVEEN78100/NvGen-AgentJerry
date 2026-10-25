@@ -36,7 +36,8 @@ def test_workspace_preferences_drive_name_hours_and_call_times(client, auth):
             "name": "NvGen Labs", "minutes_per_email": 10, "meeting_times": ["9:30", "16:00"], "meeting_minutes": 30}})
         assert r.status_code == 200, r.text
         w = r.json()["workspace"]
-        assert w == {"name": "NvGen Labs", "minutes_per_email": 10, "meeting_times": ["09:30", "16:00"], "meeting_minutes": 30}
+        assert w == {"name": "NvGen Labs", "minutes_per_email": 10, "meeting_times": ["09:30", "16:00"], "meeting_minutes": 30,
+                     "audit_retention_days": 365}
         assert client.get("/api/auth/me", headers=auth).json()["org"]["name"] == "NvGen Labs"
         assert client.get("/api/public/config").json()["workspace"] == ("NvGen Labs" if _single_org() else None)
         assert client.get("/api/dashboard", headers=auth).json()["kpis"]["minutes_per_item"] == 10

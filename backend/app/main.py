@@ -13,6 +13,7 @@ from .api.routes import router
 from .api.team import router as team_router
 from .api.insights import router as insights_router
 from .api.accounts import router as accounts_router
+from .api.sessions import router as sessions_router
 from .db import Base, engine
 from .runtime import scheduler
 from .security import rate_limited
@@ -29,6 +30,8 @@ async def lifespan(app: FastAPI):
     from .secret_box import encrypt_stored_secrets
     migrate()
     encrypt_stored_secrets()
+    from .runtime import housekeeping
+    housekeeping.run()
     if config.SEED_DEMO:
         from .seed import seed
         seed()
@@ -69,6 +72,7 @@ app.include_router(router)
 app.include_router(team_router)
 app.include_router(insights_router)
 app.include_router(accounts_router)
+app.include_router(sessions_router)
 
 
 @app.get("/api/health")

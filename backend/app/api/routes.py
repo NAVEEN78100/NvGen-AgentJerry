@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile
+from fastapi import Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
@@ -21,7 +22,7 @@ from ..models import (Agent, Approval, AuditEvent, DataFile, Execution, Executio
 from ..runtime import executor, scheduler
 from ..runtime.knowledge import BM25Retriever, ingest
 from ..security import (audit, clear_login_failures, create_token, current_user, login_lockout_minutes,
-                        record_login_failure, require_admin, verify_password)
+                        record_login_failure, require_admin, start_session, verify_password)
 from ..secret_box import encrypt
 from ..tools.registry import catalog
 from ..tools.spreadsheet import SpreadsheetError, read_table
@@ -54,7 +55,7 @@ class LoginIn(BaseModel):
 
 
 @router.post("/auth/login")
-def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
     ip = request.client.host if request.client else "unknown"
     wait = login_lockout_minutes(email, ip)
@@ -68,9 +69,10 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     if u.active is False:
         raise HTTPException(403, "This account was deactivated. Ask a workspace admin to turn it back on.")
     org = db.get(Organization, u.org_id)
+    token = start_session(db, u, request, response)
     audit(db, u.org_id, u.name, "auth.login", "user", u.id, "Signed in")
     db.commit()
-    return {"token": create_token(u), "user": S.user_out(u), "org": {"id": org.id, "name": org.name}}
+    return {"token": token, "user": S.user_out(u), "org": {"id": org.id, "name": org.name}}
 
 
 @router.get("/auth/me")
@@ -634,6 +636,24 @@ def activity(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return [_event(e) for e in rows]
 
 
+@router.get("/activity/export")
+def activity_export(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """The whole activity log as a CSV file (admins only)."""
+    import csv
+    import io
+    from ..runtime.files import safe_cell
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["When (UTC)", "Who", "Action", "Item", "Item id", "Detail"])
+    for e in db.scalars(select(AuditEvent).where(AuditEvent.org_id == user.org_id).order_by(AuditEvent.created_at)):
+        w.writerow([safe_cell(x) for x in (S.iso(e.created_at), e.actor, e.action, e.entity_type, e.entity_id, e.detail)])
+    audit(db, user.org_id, user.name, "activity.exported", "organization", user.org_id, "Downloaded the activity log")
+    db.commit()
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return Response(content="﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="activity-log-{stamp}.csv"'})
+
+
 @router.get("/notifications")
 def notifications(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(Notification).where(Notification.org_id == user.org_id,
@@ -669,7 +689,8 @@ def settings_get(user: User = Depends(current_user), db: Session = Depends(get_d
              "last_counts": sync.get("last_counts") or {}}
     prefs = service.workspace_prefs(org)
     workspace = {"name": org.name, "minutes_per_email": prefs["minutes_per_email"],
-                 "meeting_times": prefs["meeting_times"], "meeting_minutes": prefs["meeting_minutes"]}
+                 "meeting_times": prefs["meeting_times"], "meeting_minutes": prefs["meeting_minutes"],
+                 "audit_retention_days": prefs["audit_retention_days"]}
     return {"org": {"id": org.id, "name": org.name}, "policy": service.default_policy(org), "smtp": smtp, "inbox": inbox,
             "workspace": workspace,
             "inbound_key": org.settings.get("inbound_key") if user.role == "admin" else None,
@@ -699,6 +720,7 @@ class WorkspaceIn(BaseModel):
     minutes_per_email: float | None = Field(default=None, ge=0, le=240)
     meeting_times: list[str] | None = Field(default=None, max_length=4)
     meeting_minutes: int | None = Field(default=None, ge=5, le=180)
+    audit_retention_days: int | None = Field(default=None, ge=30, le=3650)
 
 
 class SettingsIn(BaseModel):
@@ -749,7 +771,8 @@ def public_config(db: Session = Depends(get_db)):
     """What the sign-in page may show before anyone signs in. Demo accounts are
     listed only while the demo workspace is enabled, and never in production."""
     orgs = db.scalars(select(Organization).order_by(Organization.created_at)).all()
-    out: dict[str, Any] = {"workspace": orgs[0].name if len(orgs) == 1 else None, "demo_accounts": []}
+    out: dict[str, Any] = {"workspace": orgs[0].name if len(orgs) == 1 else None, "demo_accounts": [],
+                           "needs_setup": not orgs}
     if config.SEED_DEMO and not config.IS_PRODUCTION:
         from ..seed import DEMO_PASSWORD
         demo = [u for u in db.scalars(select(User).where(User.email.like("%@brightpath.example")).order_by(User.created_at))
