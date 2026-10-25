@@ -35,13 +35,21 @@ const EXAMPLES = [
 
 export function Login() {
   const { user, login } = useAuth()
-  const [email, setEmail] = useState('naveen@brightpath.example')
-  const [password, setPassword] = useState('demo1234')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [pub, setPub] = useState<{ workspace: string | null; demo_accounts: { email: string; label: string }[]; demo_password?: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ex, setEx] = useState(0)
   const [forgot, setForgot] = useState(false)
   const [sentMsg, setSentMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    api<NonNullable<typeof pub>>('/public/config').then(c => {
+      setPub(c)
+      if (c.demo_accounts.length && c.demo_password) { setEmail(e => e || c.demo_accounts[0].email); setPassword(p => p || c.demo_password!) }
+    }).catch(() => setPub({ workspace: null, demo_accounts: [] }))
+  }, [])
 
   useEffect(() => {
     const t = window.setInterval(() => setEx(e => (e + 1) % EXAMPLES.length), 5200)
@@ -99,7 +107,7 @@ export function Login() {
             <span className="font-display text-[19px] font-semibold">NvGen-AgentJerry</span>
           </div>
           <h2 className="text-[26px] font-semibold">{forgot ? 'Reset your password' : 'Sign in'}</h2>
-          <p className="mt-1 text-ink-2">{forgot ? 'We’ll email you a link to choose a new one.' : 'to the Brightpath Software workspace.'}</p>
+          <p className="mt-1 text-ink-2">{forgot ? 'We’ll email you a link to choose a new one.' : (pub?.workspace ? `to the ${pub.workspace} workspace.` : 'to your workspace.')}</p>
           <div className="mt-8 space-y-4">
             <div>
               <label className="label" htmlFor="email">Work email</label>
@@ -117,12 +125,15 @@ export function Login() {
             <button className="btn-primary btn-lg w-full" disabled={busy}>{busy ? <Spinner /> : forgot ? 'Email me a reset link' : <>Sign in <ArrowRight className="h-4 w-4" /></>}</button>
             {forgot && <button type="button" className="w-full text-[13px] font-semibold text-ink-2 hover:text-ink" onClick={() => { setForgot(false); setSentMsg(null); setError(null) }}>Back to sign in</button>}
           </div>
-          <div className="mt-8 rounded-xl bg-paper border border-line p-4 text-[12.5px] text-ink-2">
-            <div className="font-semibold text-ink mb-1">Demo accounts</div>
-            <button type="button" className="block hover:text-ink" onClick={() => setEmail('naveen@brightpath.example')}>naveen@brightpath.example — Sales Lead, admin</button>
-            <button type="button" className="block hover:text-ink" onClick={() => setEmail('arun@brightpath.example')}>arun@brightpath.example — Finance</button>
-            <div className="mt-1 text-ink-3">Password for both: demo1234</div>
-          </div>
+          {!!pub?.demo_accounts.length && (
+            <div className="mt-8 rounded-xl bg-paper border border-line p-4 text-[12.5px] text-ink-2">
+              <div className="font-semibold text-ink mb-1">Demo accounts</div>
+              {pub.demo_accounts.map(a => (
+                <button key={a.email} type="button" className="block hover:text-ink" onClick={() => { setEmail(a.email); if (pub.demo_password) setPassword(pub.demo_password) }}>{a.email} — {a.label}</button>
+              ))}
+              {pub.demo_password && <div className="mt-1 text-ink-3">Password: {pub.demo_password}</div>}
+            </div>
+          )}
         </form>
       </section>
     </div>

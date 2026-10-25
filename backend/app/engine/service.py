@@ -28,6 +28,17 @@ def default_policy(org: Organization) -> dict[str, Any]:
     return p
 
 
+DEFAULT_WORKSPACE = {"minutes_per_email": None, "meeting_times": ["11:00", "15:00"], "meeting_minutes": 20}
+
+
+def workspace_prefs(org: Organization | None) -> dict[str, Any]:
+    """Workspace-level preferences an admin can change in Settings."""
+    from .. import config
+    w = {**DEFAULT_WORKSPACE, "minutes_per_email": config.MINUTES_SAVED_PER_ITEM}
+    w.update({k: v for k, v in ((org.settings or {}).get("workspace") or {}).items() if v is not None} if org else {})
+    return w
+
+
 def build_context(db: Session, user: User) -> Context:
     org = db.get(Organization, user.org_id)
     files = db.scalars(select(DataFile).where(DataFile.org_id == user.org_id).order_by(DataFile.created_at.desc())).all()

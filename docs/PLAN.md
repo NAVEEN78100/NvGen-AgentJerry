@@ -133,6 +133,7 @@ In-app notifications (approval needed, run finished/failed) and a full audit log
 Live agents, live runs this week, emails sent, estimated hours saved (labelled as an estimate); a 7-day runs chart (with a table view); a pending-approval strip; recent runs; activity.
 
 ### M17. Settings ✅
+**Workspace preferences ✅:** workspace name, minutes saved per email (drives "time saved"), and the call times and length suggested replies offer, which now name real dates on the next working days. The sign-in page reads the workspace name and, only while the demo workspace is on and never in production, the demo accounts from the server. "Simulate a reply" is offered (and accepted by the API) only for sandbox emails.
 Safety policy, email delivery, AI engine status, tool catalogue, reset demo workspace.
 
 ## 4. New modules proposed (beyond the document)

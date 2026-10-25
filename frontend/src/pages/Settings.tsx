@@ -1,4 +1,4 @@
-import { Ban, Copy, Cpu, Lock, Mail, RefreshCw, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
+import { Ban, Building2, Copy, Cpu, Lock, Mail, RefreshCw, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { TOOL_ICON } from '../components/WorkflowGraph'
@@ -6,6 +6,7 @@ import { ErrorNote, Modal, PageHeader, Skeleton, Spinner } from '../components/u
 import { api } from '../lib/api'
 import { BG, CATEGORY_FIELD, HEX } from '../lib/fields'
 import { dateTime } from '../lib/format'
+import { useAuth } from '../lib/auth'
 import { useApi } from '../lib/hooks'
 
 type S = {
@@ -13,6 +14,7 @@ type S = {
   policy: { require_approval_external: boolean; require_approval_internal: boolean; max_emails_per_run: number; four_eyes: boolean }
   smtp: { enabled?: boolean; host?: string; port?: number; username?: string; password?: string; from_email?: string; from_name?: string; read_replies?: boolean }
   inbox: { last_synced_at: string | null; last_error: string | null; last_counts: Record<string, number> }
+  workspace: { name: string; minutes_per_email: number; meeting_times: string[]; meeting_minutes: number }
   engine: { provider: string; model: string | null; enabled: boolean }
   inbound_key: string | null
   tools: { name: string; label: string; category: string; description: string; sensitive: boolean; integration: string }[]
@@ -29,6 +31,7 @@ function Toggle({ checked, onChange, disabled, label }: { checked: boolean; onCh
 
 export function SettingsPage() {
   const s = useApi<S>('/settings')
+  const { user, refresh } = useAuth()
   const [smtp, setSmtp] = useState<S['smtp']>({})
   const [saving, setSaving] = useState(false)
   const [reset, setReset] = useState(false)
@@ -50,7 +53,8 @@ export function SettingsPage() {
       s.reload()
     } catch (e: any) { toast.error(e.message); s.reload() } finally { setSyncing(false) }
   }
-  useEffect(() => { if (s.data) setSmtp({ port: 587, ...s.data.smtp }) }, [s.data])
+  const [ws, setWs] = useState<S['workspace'] | null>(null)
+  useEffect(() => { if (s.data) { setSmtp({ port: 587, ...s.data.smtp }); setWs(s.data.workspace) } }, [s.data])
 
   const patch = async (body: any, msg: string) => {
     setSaving(true)
@@ -69,6 +73,30 @@ export function SettingsPage() {
   return (
     <div className="max-w-[900px]">
       <PageHeader title="Settings" subtitle={`Workspace rules for ${d.org.name}. ${admin ? '' : 'Only admins can change these.'}`} />
+      {ws && (
+        <section className="card p-5 mb-5">
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold"><Building2 className="h-4 w-4 text-brand" />Workspace</h2>
+          <p className="mt-1 text-[13px] text-ink-2">Your company’s name and the defaults agents use. Changes apply straight away.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div><label className="label" htmlFor="ws-name">Workspace name</label>
+              <input id="ws-name" className="input" value={ws.name} disabled={!admin} onChange={e => setWs({ ...ws, name: e.target.value })} />
+              <p className="mt-1 text-xs text-ink-3">Shown on the sign-in page and in email signatures.</p></div>
+            <div><label className="label" htmlFor="ws-min">Minutes to write one email by hand</label>
+              <input id="ws-min" type="number" min={0} max={240} className="input tabular" value={ws.minutes_per_email} disabled={!admin} onChange={e => setWs({ ...ws, minutes_per_email: Number(e.target.value) })} />
+              <p className="mt-1 text-xs text-ink-3">Used for the “time saved” estimate on Home and Insights.</p></div>
+            <div><label className="label" htmlFor="ws-t1">Call times suggested replies offer</label>
+              <div className="flex gap-2">
+                {[0, 1].map(i => <input key={i} id={i ? undefined : 'ws-t1'} aria-label={`Call time ${i + 1}`} type="time" className="input tabular" value={ws.meeting_times[i] || ''} disabled={!admin}
+                  onChange={e => { const t = [...ws.meeting_times]; t[i] = e.target.value; setWs({ ...ws, meeting_times: t.filter(Boolean) }) }} />)}
+              </div>
+              <p className="mt-1 text-xs text-ink-3">Offered on the next working days, with real dates.</p></div>
+            <div><label className="label" htmlFor="ws-len">Call length (minutes)</label>
+              <input id="ws-len" type="number" min={5} max={180} className="input tabular" value={ws.meeting_minutes} disabled={!admin} onChange={e => setWs({ ...ws, meeting_minutes: Number(e.target.value) })} /></div>
+          </div>
+          {admin && <button className="btn-primary mt-4" disabled={saving || ws.name.trim().length < 2} onClick={async () => { await patch({ workspace: ws }, 'Workspace saved'); refresh() }}>{saving ? <Spinner /> : null}Save workspace</button>}
+        </section>
+      )}
+
       <section className="card p-5">
         <h2 className="flex items-center gap-2 text-[16px] font-semibold"><ShieldCheck className="h-4 w-4" style={{ color: HEX.approval }} />Safety policy</h2>
         <div className="mt-4 divide-y divide-line">
@@ -99,7 +127,7 @@ export function SettingsPage() {
         <div className="mt-4 flex items-center gap-3"><Toggle label="Use SMTP" checked={!!smtp.enabled} disabled={!admin} onChange={v => setSmtp(x => ({ ...x, enabled: v }))} /><span className="text-[13.5px] font-semibold">Deliver real email via SMTP</span></div>
         {smtp.enabled && (
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {([['host', 'SMTP host', 'smtp.gmail.com'], ['port', 'Port', '587'], ['username', 'Username', ''], ['password', 'Password or app password', ''], ['from_email', 'From address', 'sales@yourcompany.com'], ['from_name', 'From name', 'Naveen at Brightpath']] as const).map(([k, l, ph]) => (
+            {([['host', 'SMTP host', 'smtp.gmail.com'], ['port', 'Port', '587'], ['username', 'Username', ''], ['password', 'Password or app password', ''], ['from_email', 'From address', 'sales@yourcompany.com'], ['from_name', 'From name', `${user?.name.split(' ')[0] || 'Your name'} at ${d.org.name}`]] as const).map(([k, l, ph]) => (
               <div key={k}><label className="label" htmlFor={k}>{l}</label>
                 <input id={k} className="input" type={k === 'password' ? 'password' : k === 'port' ? 'number' : 'text'} placeholder={ph} value={(smtp as any)[k] ?? ''} disabled={!admin}
                   onChange={e => setSmtp(x => ({ ...x, [k]: k === 'port' ? Number(e.target.value) : e.target.value }))} /></div>

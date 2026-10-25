@@ -62,6 +62,26 @@ def _summary(cat: str, text: str) -> str:
             "out_of_office": "Auto-reply: away", "other": first}.get(cat, first)
 
 
+def meeting_slots(times: list[str], now: datetime | None = None, count: int = 2) -> list[str]:
+    """Real call times to offer: the next working days (Mon–Fri, skipping today)
+    at the workspace's chosen times, e.g. 'Tuesday 28 Oct at 11:00 AM'."""
+    import os
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    now = now or datetime.now(ZoneInfo(os.getenv("AGENTJERRY_TZ", "Asia/Kolkata")))
+    out, day, i = [], now.date(), 0
+    valid = [t for t in times if re.fullmatch(r"\d{1,2}:\d{2}", t or "")]
+    while valid and len(out) < count and i < 14:
+        day += timedelta(days=1)
+        i += 1
+        if day.weekday() >= 5:
+            continue
+        h, m = map(int, valid[len(out) % len(valid)].split(":"))
+        clock = f"{(h % 12) or 12}:{m:02d} {'AM' if h < 12 else 'PM'}"
+        out.append(f"{day.strftime('%A')} {day.day} {day.strftime('%b')} at {clock}")
+    return out
+
+
 def suggest_reply(db: Session, rep: Reply, org: Organization, sender: str) -> str | None:
     name = first_name(rep.from_name) or "there"
     sig = f"\n\nBest,\n{sender}\n{org.name}"
@@ -76,13 +96,17 @@ def suggest_reply(db: Session, rep: Reply, org: Organization, sender: str) -> st
     hits = BM25Retriever(db, org.id).search(rep.body, k=1, min_score=1.2)
     if hits:
         fact = best_sentence(hits[0].text, rep.body)
+    from ..engine.service import workspace_prefs
+    prefs = workspace_prefs(org)
+    slots = meeting_slots(prefs["meeting_times"])
+    when = " or ".join(slots) if slots else "sometime this week"
     if rep.category == "question":
         line = f"Good question. {fact}" if fact else "Good question — let me get you a precise answer."
-        return f"Hi {name},\n\n{line}\n\nHappy to walk you through it on a short call — would Tuesday or Thursday afternoon suit you?{sig}"
+        return (f"Hi {name},\n\n{line}\n\nHappy to walk you through it on a short call — would {when} suit you?{sig}")
     if rep.category == "interested":
         extra = f"\n\nAhead of the call, one thing you might find useful: {fact[0].lower() + fact[1:]}" if fact else ""
-        return (f"Hi {name},\n\nGreat to hear from you! Would Tuesday at 11:00 AM or Thursday at 3:00 PM work for a "
-                f"20-minute call? If neither suits, send me a time that does.{extra}{sig}")
+        return (f"Hi {name},\n\nGreat to hear from you! Would {when} work for a "
+                f"{int(prefs['meeting_minutes'])}-minute call? If neither suits, send me a time that does.{extra}{sig}")
     return f"Hi {name},\n\nThanks for getting back to me.{(' ' + fact) if fact else ''}{sig}"
 
 

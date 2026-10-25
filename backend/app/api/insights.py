@@ -15,7 +15,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import config
 from ..db import get_db
 from ..engine import service
 from ..models import Agent, Approval, ApprovalItem, Execution, OutboxMessage, Reply, User
@@ -27,6 +26,12 @@ router = APIRouter(prefix="/api")
 
 def _aware(dt):
     return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _minutes(db: Session, org_id: str) -> float:
+    from ..engine.service import workspace_prefs
+    from ..models import Organization
+    return float(workspace_prefs(db.get(Organization, org_id))["minutes_per_email"])
 
 
 def agent_metrics(db: Session, agent: Agent) -> dict[str, Any]:
@@ -64,7 +69,7 @@ def agent_metrics(db: Session, agent: Agent) -> dict[str, Any]:
         "replied": len(replied_msgs), "reply_rate": round(len(replied_msgs) / sent, 3) if sent else None,
         "reply_categories": cats, "interested": cats.get("interested", 0), "unsubscribed": cats.get("unsubscribe", 0),
         "avg_wait_hours": round(sum(waits) / len(waits), 1) if waits else None,
-        "hours_saved": round(sent * config.MINUTES_SAVED_PER_ITEM / 60, 1),
+        "hours_saved": round(sent * _minutes(db, agent.org_id) / 60, 1),
         "weeks": weeks,
     }
 
@@ -141,7 +146,7 @@ def org_insights(user: User = Depends(current_user), db: Session = Depends(get_d
         {"stage": "Replied", "value": tot["replied"]},
         {"stage": "Interested", "value": tot["interested"]},
     ], "agents": sorted(rows, key=lambda r: -r["metrics"]["sent"]), "weeks": sorted(weeks.values(), key=lambda w: w["week"]),
-        "hours_saved": round(tot["sent"] * config.MINUTES_SAVED_PER_ITEM / 60, 1)}
+        "hours_saved": round(tot["sent"] * _minutes(db, user.org_id) / 60, 1)}
 
 
 @router.post("/agents/{agent_id}/duplicate")

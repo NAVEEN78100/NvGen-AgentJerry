@@ -83,6 +83,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.get("/dashboard")
 def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
     org_id = user.org_id
+    mins = float(service.workspace_prefs(db.get(Organization, org_id))["minutes_per_email"])
     agents = db.scalars(select(Agent).where(Agent.org_id == org_id)).all()
     by_status: dict[str, int] = {}
     for a in agents:
@@ -108,8 +109,8 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
             "agents_live": by_status.get("deployed", 0), "agents_total": len(agents),
             "runs_7d": sum(1 for r in runs_7d if r.mode == "live"), "tests_7d": sum(1 for r in runs_7d if r.mode == "test"),
             "emails_sent": sent_total, "pending_approvals": len(pending),
-            "hours_saved": round(float(processed) * config.MINUTES_SAVED_PER_ITEM / 60, 1),
-            "minutes_per_item": config.MINUTES_SAVED_PER_ITEM,
+            "hours_saved": round(float(processed) * mins / 60, 1),
+            "minutes_per_item": mins,
         },
         "by_status": by_status,
         "days": days,
@@ -666,7 +667,11 @@ def settings_get(user: User = Depends(current_user), db: Session = Depends(get_d
     sync = (org.settings or {}).get("inbox_sync") or {}
     inbox = {"last_synced_at": sync.get("last_synced_at"), "last_error": sync.get("last_error"),
              "last_counts": sync.get("last_counts") or {}}
+    prefs = service.workspace_prefs(org)
+    workspace = {"name": org.name, "minutes_per_email": prefs["minutes_per_email"],
+                 "meeting_times": prefs["meeting_times"], "meeting_minutes": prefs["meeting_minutes"]}
     return {"org": {"id": org.id, "name": org.name}, "policy": service.default_policy(org), "smtp": smtp, "inbox": inbox,
+            "workspace": workspace,
             "inbound_key": org.settings.get("inbound_key") if user.role == "admin" else None,
             "engine": llm.status(), "tools": catalog(), "is_admin": user.role == "admin"}
 
@@ -689,9 +694,17 @@ class SmtpIn(BaseModel):
     read_replies: bool = False
 
 
+class WorkspaceIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    minutes_per_email: float | None = Field(default=None, ge=0, le=240)
+    meeting_times: list[str] | None = Field(default=None, max_length=4)
+    meeting_minutes: int | None = Field(default=None, ge=5, le=180)
+
+
 class SettingsIn(BaseModel):
     policy: PolicyIn | None = None
     smtp: SmtpIn | None = None
+    workspace: WorkspaceIn | None = None
 
 
 @router.patch("/settings")
@@ -715,9 +728,35 @@ def settings_patch(body: SettingsIn, user: User = Depends(require_admin), db: Se
         audit(db, org.id, user.name, "settings.email", "organization", org.id,
               ("Enabled SMTP delivery" if new["enabled"] else "Using sandbox outbox")
               + (" · reading replies from the mailbox" if new.get("read_replies") else ""))
+    if body.workspace:
+        w = body.workspace.model_dump(exclude_none=True)
+        if "meeting_times" in w:
+            bad = [t for t in w["meeting_times"] if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", t.strip())]
+            if bad or not w["meeting_times"]:
+                raise HTTPException(422, "Enter call times like 11:00 or 15:30.")
+            w["meeting_times"] = [t.strip().zfill(5) for t in w["meeting_times"]]
+        if "name" in w:
+            org.name = w.pop("name").strip()
+        st["workspace"] = {**(st.get("workspace") or {}), **w}
+        audit(db, org.id, user.name, "settings.workspace", "organization", org.id, "Updated workspace preferences")
     org.settings = st
     db.commit()
     return settings_get(user, db)
+
+
+@router.get("/public/config")
+def public_config(db: Session = Depends(get_db)):
+    """What the sign-in page may show before anyone signs in. Demo accounts are
+    listed only while the demo workspace is enabled, and never in production."""
+    orgs = db.scalars(select(Organization).order_by(Organization.created_at)).all()
+    out: dict[str, Any] = {"workspace": orgs[0].name if len(orgs) == 1 else None, "demo_accounts": []}
+    if config.SEED_DEMO and not config.IS_PRODUCTION:
+        from ..seed import DEMO_PASSWORD
+        demo = [u for u in db.scalars(select(User).where(User.email.like("%@brightpath.example")).order_by(User.created_at))
+                if u.active is not False and u.password_hash and verify_password(DEMO_PASSWORD, u.password_hash)]
+        out["demo_accounts"] = [{"email": u.email, "label": f"{u.title or u.role}{', admin' if u.role == 'admin' else ''}"} for u in demo]
+        out["demo_password"] = DEMO_PASSWORD if demo else None
+    return out
 
 
 @router.post("/settings/test-email")
@@ -802,6 +841,8 @@ def outbox_simulate_reply(msg_id: str, body: SimReplyIn, user: User = Depends(cu
     m = db.get(OutboxMessage, msg_id)
     if not m or m.org_id != user.org_id:
         raise HTTPException(404, "Message not found.")
+    if m.transport != "sandbox":
+        raise HTTPException(409, "This email went to a real inbox, so its replies come from your mailbox, not a simulation.")
     org = db.get(Organization, user.org_id)
     rep = R.record_reply(db, org, m.to, body.body, from_name=m.to_name, outbox_id=m.id, actor=f"{m.to_name or m.to} (sandbox reply)")
     db.commit()
