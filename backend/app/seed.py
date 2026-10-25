@@ -23,6 +23,7 @@ log = logging.getLogger("agentjerry.seed")
 
 DEMO_EMAIL = "naveen@brightpath.example"
 LEGACY_DEMO_EMAIL = "priya@brightpath.example"  # demo admin before the rename
+LEGACY_NAMES = ("Priya Raman", "Priya")
 DEMO_PASSWORD = "demo1234"
 
 
@@ -108,10 +109,19 @@ def _add_knowledge(db, org_id: str, path: Path, title: str) -> None:
 def rename_legacy_demo_admin() -> None:
     """Databases created before the rename keep working: the old demo admin
     becomes Naveen, with the new sign-in email and the same password."""
+    from .models import AuditEvent, Notification, Suppression
     with session_scope() as db:
         old = db.scalars(select(User).where(User.email == LEGACY_DEMO_EMAIL)).first()
         if old and not db.scalars(select(User).where(User.email == DEMO_EMAIL)).first():
             old.email, old.name = DEMO_EMAIL, "Naveen"
+        # history written under the old name shows the new one too
+        for e in db.scalars(select(AuditEvent).where(AuditEvent.actor.in_(LEGACY_NAMES))):
+            e.actor = "Naveen"
+        for s in db.scalars(select(Suppression).where(Suppression.created_by.in_(LEGACY_NAMES))):
+            s.created_by = "Naveen"
+        for n in db.scalars(select(Notification).where(Notification.title.contains("Priya Raman")
+                                                       | Notification.body.contains("Priya Raman"))):
+            n.title, n.body = n.title.replace("Priya Raman", "Naveen"), n.body.replace("Priya Raman", "Naveen")
 
 
 def seed(with_history: bool = True) -> None:
