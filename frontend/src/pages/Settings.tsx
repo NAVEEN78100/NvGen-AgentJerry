@@ -15,7 +15,7 @@ type S = {
   smtp: { enabled?: boolean; host?: string; port?: number; username?: string; password?: string; from_email?: string; from_name?: string; read_replies?: boolean }
   inbox: { last_synced_at: string | null; last_error: string | null; last_counts: Record<string, number> }
   workspace: { name: string; minutes_per_email: number; meeting_times: string[]; meeting_minutes: number; audit_retention_days: number }
-  engine: { provider: string; model: string | null; enabled: boolean }
+  engine: { provider: string; model: string | null; enabled: boolean; usage?: { requests: number; daily_cap: number; minute_cap: number; input_tokens: number; output_tokens: number } }
   inbound_key: string | null
   tools: { name: string; label: string; category: string; description: string; sensitive: boolean; integration: string }[]
 }
@@ -183,7 +183,18 @@ export function SettingsPage() {
 
       <section className="card p-5 mt-5">
         <h2 className="flex items-center gap-2 text-[16px] font-semibold"><Cpu className="h-4 w-4 text-brand" />AI engine</h2>
-        <p className="mt-1 text-[13.5px]">{d.engine.enabled ? <>Using <b>{d.engine.model}</b> for understanding and writing, with the offline engine as an automatic fallback.</> : <>Using the <b>offline engine</b>: deterministic understanding and grounded templates, no internet needed. Set <code className="text-xs bg-paper px-1 rounded">ANTHROPIC_API_KEY</code> on the server to use Claude.</>}</p>
+        <p className="mt-1 text-[13.5px]">{d.engine.provider === 'gemini'
+          ? <>The <b>offline engine</b> handles every sentence it understands. <b>{d.engine.model}</b> (Google Gemini, free tier) is asked only when it can’t. Drafts and replies stay offline to save the free allowance.</>
+          : d.engine.enabled ? <>Using <b>{d.engine.model}</b> for understanding and writing, with the offline engine as an automatic fallback.</>
+          : <>Using the <b>offline engine</b>: deterministic understanding and grounded templates, no internet needed. Add <code className="text-xs bg-paper px-1 rounded">GEMINI_API_KEY</code> (free) or <code className="text-xs bg-paper px-1 rounded">ANTHROPIC_API_KEY</code> to <code className="text-xs bg-paper px-1 rounded">backend/.env</code> to use AI.</>}</p>
+        {d.engine.usage && (
+          <div className="mt-3 max-w-[420px]">
+            <div className="flex justify-between text-[13px]"><span>AI requests today</span><span className="tabular text-ink-2">{d.engine.usage.requests} of {d.engine.usage.daily_cap}</span></div>
+            <div className="mt-1 h-1.5 rounded-full bg-line overflow-hidden" role="progressbar" aria-label="AI requests today" aria-valuenow={d.engine.usage.requests} aria-valuemin={0} aria-valuemax={d.engine.usage.daily_cap}>
+              <div className="h-full rounded-full bg-f-knowledge" style={{ width: `${Math.min(100, (d.engine.usage.requests / Math.max(1, d.engine.usage.daily_cap)) * 100)}%` }} /></div>
+            <p className="mt-1 text-xs text-ink-3">At most {d.engine.usage.minute_cap} a minute and {d.engine.usage.daily_cap} a day, well inside Google’s free tier. Past the cap the offline engine answers, so nothing stops working. {(d.engine.usage.input_tokens + d.engine.usage.output_tokens).toLocaleString('en-IN')} tokens today.</p>
+          </div>
+        )}
         <p className="mt-1 text-xs text-ink-3">Either way, the AI only proposes. Validation, safety checks and execution are deterministic code.</p>
       </section>
 

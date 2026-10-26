@@ -11,6 +11,8 @@ os.environ["AGENTJERRY_SYNC_EXECUTION"] = "1"
 os.environ["AGENTJERRY_STEP_PACING_MS"] = "0"
 os.environ["AGENTJERRY_RATE_LIMIT_PER_MIN"] = "0"
 os.environ["ANTHROPIC_API_KEY"] = ""
+os.environ["GEMINI_API_KEY"] = ""  # tests never call a real AI service
+os.environ["AGENTJERRY_IGNORE_DOTENV"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest  # noqa: E402

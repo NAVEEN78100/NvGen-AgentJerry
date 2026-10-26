@@ -7,6 +7,22 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(path: Path) -> None:
+    """Read KEY=VALUE lines from backend/.env (local secrets, never committed).
+    Real environment variables win over the file."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+if os.getenv("AGENTJERRY_IGNORE_DOTENV") != "1":
+    _load_dotenv(BASE_DIR / ".env")
 DATA_DIR = Path(os.getenv("AGENTJERRY_DATA_DIR", BASE_DIR / "data"))
 UPLOAD_DIR = DATA_DIR / "uploads"
 SAMPLES_DIR = BASE_DIR / "samples"
@@ -48,6 +64,13 @@ MAX_UPLOAD_COLUMNS = int(os.getenv("AGENTJERRY_MAX_UPLOAD_COLUMNS", "200"))
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
 ANTHROPIC_MODEL = os.getenv("AGENTJERRY_MODEL", "claude-sonnet-5-5")
 LLM_TIMEOUT_S = float(os.getenv("AGENTJERRY_LLM_TIMEOUT", "40"))
+
+# Google Gemini (free tier). Used sparingly: only when the offline engine can't
+# understand a sentence, with hard caps well under Google's free limits.
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("AGENTJERRY_GEMINI_MODEL", "gemini-3.5-flash-lite")  # cheapest stable model
+AI_DAILY_CAP = int(os.getenv("AGENTJERRY_AI_DAILY_CAP", "100"))
+AI_MINUTE_CAP = int(os.getenv("AGENTJERRY_AI_MINUTE_CAP", "5"))
 
 # Minimum visible duration of a workflow step (ms). Purely a UX pacing aid so
 # people can follow a live run; set to 0 for tests/production.

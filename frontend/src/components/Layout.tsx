@@ -138,9 +138,9 @@ export function EngineBadge() {
   const { engine } = useAuth()
   const on = engine?.enabled
   return (
-    <span title={on ? `Using ${engine?.model}` : 'Deterministic offline engine — works without internet. Add an API key to use Claude.'}
+    <span title={on ? `Using ${engine?.model}${engine?.provider === 'gemini' ? ' only for sentences the offline rules miss' : ''}` : 'Deterministic offline engine — works without internet. Add an API key to use AI.'}
       className="hidden sm:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-line bg-surface text-xs font-semibold text-ink-2">
-      <Cpu className="h-3.5 w-3.5" />{on ? 'Claude engine' : 'Offline engine'}
+      <Cpu className="h-3.5 w-3.5" />{!on ? 'Offline engine' : engine?.provider === 'gemini' ? 'Offline + Gemini' : 'Claude engine'}
       <span className={clsx('h-1.5 w-1.5 rounded-full', on ? 'bg-f-action' : 'bg-f-trigger')} />
     </span>
   )

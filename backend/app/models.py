@@ -351,3 +351,12 @@ class Metric(Base):
     name: Mapped[str] = mapped_column(String(60))
     value: Mapped[float] = mapped_column(Float, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
+class AiUsage(Base):
+    """AI requests per day, so the free-tier caps hold across restarts."""
+    __tablename__ = "ai_usage"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)  # YYYY-MM-DD (UTC)
+    requests: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)

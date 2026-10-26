@@ -61,7 +61,8 @@ def build_context(db: Session, user: User) -> Context:
 def _parse(text: str, user_name: str) -> tuple[dict[str, Any], str]:
     parsed = understand(text, user_name)
     engine = "offline"
-    if llm.enabled():
+    # Claude reads every sentence; Gemini (free tier) only the ones the rules couldn't understand
+    if llm.full() or (llm.enabled() and not parsed.get("understood")):
         try:
             out = llm.understand(text)
             # LLM fields override; offline spans are kept for the annotation UI
@@ -77,7 +78,8 @@ def _parse(text: str, user_name: str) -> tuple[dict[str, Any], str]:
             if out.get("source_hint"):
                 parsed["source"] = {"kind": "spreadsheet", "hint": out["source_hint"]}
             parsed["instructions"] = out.get("instructions") or ""
-            engine = "claude"
+            parsed["understood"] = parsed.get("purpose") is not None
+            engine = "claude" if llm.provider() == "anthropic" else "gemini"
         except llm.LLMUnavailable:
             engine = "offline"
     return parsed, engine

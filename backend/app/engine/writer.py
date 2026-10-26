@@ -182,7 +182,7 @@ def draft_all(rows: list[dict], roles: dict, spec: dict, passages_per_row: list[
     """Return (drafts, engine). Each draft keeps the row so later steps can use it."""
     results: list[dict[str, Any] | None] = [None] * len(rows)
     engine = "offline"
-    if llm.enabled() and rows:
+    if llm.full() and rows:  # AI drafts only with Claude; free-tier Gemini stays for understanding
         try:
             items = [{"index": i, "record": r,
                       "knowledge_passages": [p["text"] for p in passages_per_row[i][:2]]} for i, r in enumerate(rows)]

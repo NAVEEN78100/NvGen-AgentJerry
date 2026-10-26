@@ -37,7 +37,7 @@ RULES: list[tuple[str, str, float]] = [
 
 def classify(text: str) -> tuple[str, float, str]:
     t = (text or "").lower()
-    if llm.enabled():
+    if llm.full():
         try:
             out = llm.call_json(
                 "Classify a reply to a business email. Return JSON {\"category\": one of interested, question, not_now, "

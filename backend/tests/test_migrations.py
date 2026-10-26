@@ -66,8 +66,11 @@ def test_migrations_round_trip_and_match_the_models(tmp_path):
 
 
 def test_older_database_is_adopted_and_keeps_its_data(tmp_path):
+    from alembic.script import ScriptDirectory
+    from app.db import alembic_config
+    head = ScriptDirectory.from_config(alembic_config()).get_current_head()
     out = _run(ADOPT, tmp_path, AGENTJERRY_MIGRATIONS="alembic")
-    assert out == {"mode": "adopted", "version": "0001", "kept": "Old Co"}
+    assert out == {"mode": "adopted", "version": head, "kept": "Old Co"}
 
 
 def test_postgres_urls_from_hosts_use_the_bundled_driver(tmp_path):
