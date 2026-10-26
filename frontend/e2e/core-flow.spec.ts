@@ -23,7 +23,7 @@ test('describe, test, go live, approve with the keyboard, send, and the next run
 
   await page.getByRole('button', { name: 'Run now' }).click()
   await page.getByRole('link', { name: /Review drafts/ }).click()
-  await expect(page.getByText('15 drafts')).toBeVisible()
+  await expect(page.getByRole('listbox', { name: 'Drafts' }).getByRole('option')).toHaveCount(15)
 
   // keyboard review: A approves and moves on, R rejects
   for (let i = 0; i < 12; i++) await page.keyboard.press('a')
@@ -41,7 +41,7 @@ test('describe, test, go live, approve with the keyboard, send, and the next run
   await page.getByRole('link', { name: /Monday new lead follow-ups/ }).first().click()
   await page.getByRole('button', { name: 'Run now' }).click()
   await page.getByRole('link', { name: /Review drafts/ }).click()
-  await expect(page.getByText('3 drafts')).toBeVisible()
+  await expect(page.getByRole('listbox', { name: 'Drafts' }).getByRole('option')).toHaveCount(3)
 
   expect(errors).toEqual([])
 })

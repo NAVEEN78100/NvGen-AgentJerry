@@ -4,7 +4,8 @@ import {
   Activity, Bell, Bot, BookOpen, Check, Cpu, Database, Hourglass, Inbox, BarChart3, Gauge, LayoutGrid, Search, LogOut, MailOpen, Menu, Play, Plus, Users,
   Send, Settings, X, XCircle,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Spinner } from './ui'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { CommandPalette, useCommandPalette } from './CommandPalette'
@@ -188,7 +189,7 @@ export function Layout() {
       </header>
       <CommandPalette open={palette.open} onClose={() => palette.setOpen(false)} />
       <main className="px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-[1320px]">
-        <Outlet />
+        <Suspense fallback={<div className="min-h-[50vh] grid place-items-center"><Spinner className="h-6 w-6 text-ink-3" /></div>}><Outlet /></Suspense>
       </main>
     </div>
   )
