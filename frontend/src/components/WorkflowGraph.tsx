@@ -83,7 +83,7 @@ export function WorkflowGraph({ steps, statuses, messages, selected, onSelect, h
         minZoom={0.4} maxZoom={1.4} nodesConnectable={false} elementsSelectable={false}
         panOnScroll={false} zoomOnScroll={false} zoomOnPinch={false} panOnDrag={false} preventScrolling={false} zoomOnDoubleClick={false}
         onNodeClick={(_, n) => onSelect?.(n.id)} proOptions={{ hideAttribution: true }}>
-        <Background gap={20} size={1} color="#DADDE5" />
+        <Background gap={20} size={1} color="rgb(var(--line-strong))" />
       </ReactFlow>
     </div>
   )

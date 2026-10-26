@@ -72,7 +72,7 @@ export function Quality() {
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {c.results.map(r => (
                         <span key={r.field} title={r.ok ? `${r.label}: ${show(r.got)}` : `${r.label}: expected ${show(r.expected)}, got ${show(r.got)}`}
-                          className={clsx('h-6 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1', r.ok ? 'bg-f-actionbg text-f-action' : 'bg-f-triggerbg text-[#8A5D00]')}>
+                          className={clsx('h-6 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1', r.ok ? 'bg-f-actionbg text-f-action' : 'bg-f-triggerbg text-f-trigger')}>
                           {r.ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}{r.label}{!r.ok && <span className="font-normal">: wanted {show(r.expected)}, got {show(r.got)}</span>}
                         </span>
                       ))}

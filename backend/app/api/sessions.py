@@ -6,7 +6,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -43,6 +43,7 @@ def revoke_all(db: Session, user_id: str, keep: str | None = None) -> int:
 
 class PrefsIn(BaseModel):
     email_digest: bool | None = None
+    theme: str | None = Field(default=None, pattern="^(system|light|dark)$")
 
 
 @router.get("/me/prefs")
@@ -51,7 +52,7 @@ def prefs_get(user: User = Depends(current_user), db: Session = Depends(get_db))
     from ..tools.email_transport import smtp_config
     org = db.get(Organization, user.org_id)
     d = digest.build(db, user)
-    return {"email_digest": bool((user.prefs or {}).get("email_digest")),
+    return {"email_digest": bool((user.prefs or {}).get("email_digest")), "theme": (user.prefs or {}).get("theme"),
             "email_on": smtp_config(org.settings or {}) is not None,
             "preview": {k: d[k] for k in ("pending", "interested", "failed", "text")}}
 

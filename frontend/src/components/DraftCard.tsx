@@ -13,7 +13,7 @@ export function DraftCard({ d, compact }: { d: Draft; compact?: boolean }) {
       {(!!d.citations?.length || !!d.flags?.length) && (
         <footer className="px-4 py-2.5 border-t border-line space-y-1.5">
           {d.flags?.map((f, i) => (
-            <div key={i} className={clsx('flex items-center gap-1.5 text-xs', f.level === 'error' ? 'text-f-approval' : 'text-[#8A5D00]')}>
+            <div key={i} className={clsx('flex items-center gap-1.5 text-xs', f.level === 'error' ? 'text-f-approval' : 'text-f-trigger')}>
               <AlertTriangle className="h-3.5 w-3.5" />{f.text}
             </div>
           ))}

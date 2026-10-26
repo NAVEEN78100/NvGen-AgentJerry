@@ -9,7 +9,7 @@ export function Spinner({ className }: { className?: string }) {
 }
 
 const AGENT_STATUS: Record<string, { label: string; cls: string; icon: ReactNode; hint: string }> = {
-  draft: { label: 'Needs details', cls: 'bg-f-triggerbg text-[#8A5D00]', icon: <Pencil className="h-3 w-3" />, hint: 'Answer the open questions to build it' },
+  draft: { label: 'Needs details', cls: 'bg-f-triggerbg text-f-trigger', icon: <Pencil className="h-3 w-3" />, hint: 'Answer the open questions to build it' },
   ready: { label: 'Ready to test', cls: 'bg-brand-soft text-brand', icon: <CircleDashed className="h-3 w-3" />, hint: 'Run a test before going live' },
   tested: { label: 'Test passed', cls: 'bg-f-actionbg text-f-action', icon: <Check className="h-3 w-3" />, hint: 'Ready to go live' },
   deployed: { label: 'Live', cls: 'bg-f-action text-white', icon: <Radio className="h-3 w-3" />, hint: 'Running on its schedule' },

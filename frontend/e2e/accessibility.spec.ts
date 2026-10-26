@@ -22,6 +22,7 @@ test('sign-in page has no serious accessibility issues', async ({ page }) => {
 })
 
 test('every signed-in page has no serious accessibility issues', async ({ page, request }) => {
+  test.setTimeout(180_000)  // ~20 screens, each scanned after animations settle
   await resetWorkspace(request)
   const live = await liveRunAwaitingApproval(request)
   await signIn(page)
@@ -29,5 +30,21 @@ test('every signed-in page has no serious accessibility issues', async ({ page, 
     `/agents/${live.agentId}/runs/${live.runId}`]) {
     await page.goto(path)
     await scan(page, path)
+  }
+})
+
+test('every screen also passes in dark mode', async ({ page, request }) => {
+  test.setTimeout(180_000)
+  await resetWorkspace(request)
+  const live = await liveRunAwaitingApproval(request)
+  await page.addInitScript(() => localStorage.setItem('agentjerry.theme', 'dark'))
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+  await scan(page, '/ (signed out, dark)')
+  await signIn(page)
+  for (const path of [...PAGES, `/approvals/${live.approvalId}`, `/agents/${live.agentId}`,
+    `/agents/${live.agentId}/runs/${live.runId}`, `/approvals/${live.approvalId}/swipe`]) {
+    await page.goto(path)
+    await scan(page, `${path} (dark)`)
   }
 })

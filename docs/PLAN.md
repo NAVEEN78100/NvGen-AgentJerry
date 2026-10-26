@@ -184,4 +184,4 @@ Safety policy, email delivery, AI engine status, tool catalogue, reset demo work
 - Replies are recorded in the sandbox ("Simulate a reply") or through the inbound-email webhook. A live Gmail/Outlook mailbox connector isn't built yet.
 - SMTP delivery and real-time schedule firing are implemented but were not observed end to end in this build.
 - The SMTP password is encrypted in the database; the key comes from `AGENTJERRY_SECRET_KEY`. Losing or changing that key means re-entering the password.
-- No dark mode yet.
+- Dark mode ✅ (System / Light / Dark from the sidebar, saved to the account); every screen passes the accessibility scan in both themes.

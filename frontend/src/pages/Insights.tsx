@@ -7,8 +7,8 @@ import { useApi } from '../lib/hooks'
 type M = { sent: number; approved: number; reviewed: number; approval_rate: number | null; edit_rate: number | null; reply_rate: number | null; interested: number; unsubscribed: number; replied: number; followups_sent: number; hours_saved: number }
 type Org = { funnel: { stage: string; value: number }[]; agents: { agent: { id: string; name: string; status: string }; metrics: M }[]; weeks: { week: string; sent: number; replies: number }[]; hours_saved: number }
 
-const SENT = '#3B4FB8'
-const REPLIES = '#1F9AA8'
+const SENT = 'rgb(var(--chart-1))'
+const REPLIES = 'rgb(var(--chart-2))'
 const pct = (v: number | null | undefined) => v == null ? '—' : `${Math.round(v * 100)}%`
 
 export function Funnel({ data }: { data: { stage: string; value: number }[] }) {
@@ -55,7 +55,7 @@ export function WeeklyBars({ weeks }: { weeks: { week: string; sent: number; rep
               <div key={w.week} className="relative flex-1 h-full flex items-end justify-center gap-[2px]" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                 {[['sent', SENT], ['replies', REPLIES]].map(([k, c]) => {
                   const v = (w as any)[k] as number
-                  return <span key={k} className="w-full max-w-[16px] rounded-t-[4px]" style={{ height: v ? Math.max(3, (v / max) * (H - 6)) : 2, background: v ? c : '#E2E4EB', opacity: hover === null || hover === i ? 1 : 0.5 }} />
+                  return <span key={k} className="w-full max-w-[16px] rounded-t-[4px]" style={{ height: v ? Math.max(3, (v / max) * (H - 6)) : 2, background: v ? c : 'rgb(var(--line))', opacity: hover === null || hover === i ? 1 : 0.5 }} />
                 })}
                 {hover === i && <div className="absolute bottom-full mb-2 z-10 whitespace-nowrap rounded-lg bg-ink text-white text-xs px-2.5 py-1.5 shadow-pop"><div className="font-semibold">Week ending {lab(w.week)}</div><div className="tabular">{w.sent} sent · {w.replies} replies</div></div>}
               </div>

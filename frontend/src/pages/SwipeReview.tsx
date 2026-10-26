@@ -117,7 +117,7 @@ export function SwipeReview() {
             </button>
             <button className="h-12 w-12 rounded-full grid place-items-center border border-line-strong bg-surface text-ink-2 disabled:opacity-40"
               aria-label="Undo last decision" disabled={!history.length} onClick={undo}><Undo2 className="h-5 w-5" /></button>
-            <button className="h-14 rounded-2xl text-[16px] font-semibold flex items-center justify-center gap-2 text-white active:scale-[0.98] transition-transform"
+            <button className="h-14 rounded-2xl text-[16px] font-semibold flex items-center justify-center gap-2 text-white on-fill active:scale-[0.98] transition-transform"
               style={{ background: HEX.action }} onClick={() => decide('approved')}>
               <Check className="h-5 w-5" strokeWidth={2.5} />Approve
             </button>

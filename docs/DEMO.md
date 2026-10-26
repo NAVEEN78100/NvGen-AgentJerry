@@ -71,6 +71,7 @@ Show the **Memory** tab with **Forget**.
 - **Settings**: safety policy toggles, sandbox vs SMTP (with **Send test email to me**; the password is stored encrypted), tool catalogue (sensitive tools marked with a lock), AI engine (offline now, Claude with one env var).
 
 ## Likely questions
+- **"Dark mode?"** The moon icon next to your name switches System / Light / Dark; the choice follows you to other devices.
 - **"How do you know the screens work?"** Six browser tests drive the real UI on every push, including this exact demo flow and an accessibility scan of every screen. `cd frontend && npm run e2e` runs them locally.
 - **"Is anything hardcoded?"** Workspace name, time-saved rate and the call times offered in replies are settings (Settings → Workspace). The sample company, people and spreadsheets are demo data, created only while `AGENTJERRY_SEED=1`, and the sign-in page lists demo accounts only then.
 - **"Is it safe to put online?"** Not yet a full production setup, but the basics are in: encrypted SMTP password, sign-in lockout, rate limits, upload checks, security headers, and a start-up check that refuses unsafe production settings. Next: hosting, PostgreSQL and refresh-token sessions.

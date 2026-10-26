@@ -127,3 +127,11 @@ def test_run_events_stream_ends_quietly_when_the_run_disappears(client, auth):
             db.commit()
         rest = list(lines)  # the stream finishes instead of erroring
     assert not any(line.startswith("data: ") for line in rest)
+
+
+
+def test_theme_choice_is_saved_to_the_account(client, auth):
+    assert client.patch("/api/me/prefs", headers=auth, json={"theme": "dark"}).json()["theme"] == "dark"
+    assert client.get("/api/me/prefs", headers=auth).json()["theme"] == "dark"
+    assert client.patch("/api/me/prefs", headers=auth, json={"theme": "purple"}).status_code == 422
+    client.patch("/api/me/prefs", headers=auth, json={"theme": "system"})

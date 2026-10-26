@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Activity, Bell, Bot, BookOpen, Check, Cpu, Database, Hourglass, Inbox, BarChart3, Gauge, LayoutGrid, Search, LogOut, MailOpen, Menu, Play, Plus, Users,
+  Activity, Bell, Bot, BookOpen, Check, Cpu, Database, Hourglass, Inbox, BarChart3, Gauge, LayoutGrid, Search, LogOut, Monitor, Moon, Sun, MailOpen, Menu, Play, Plus, Users,
   Send, Settings, X, XCircle,
 } from 'lucide-react'
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -12,6 +12,7 @@ import { CommandPalette, useCommandPalette } from './CommandPalette'
 import { useAuth } from '../lib/auth'
 import { timeAgo } from '../lib/format'
 import { useApi } from '../lib/hooks'
+import { getTheme, setTheme, THEMES, type Theme } from '../lib/theme'
 
 type Counts = { unread: number; items: { id: number; kind: string; title: string; body: string; link: string; read: boolean; at: string }[] }
 
@@ -75,6 +76,7 @@ function Sidebar({ pending, replies, onNavigate }: { pending: number; replies: n
             <div className="text-[13px] font-semibold truncate">{user?.name}</div>
             <div className="text-2xs text-ink-3 truncate">{[user?.title, org?.name].filter(Boolean).join(" · ")}</div>
           </div>
+          <ThemeButton />
           <button className="btn-ghost btn-sm !px-1.5" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut className="h-4 w-4" /></button>
         </div>
       </div>
@@ -192,5 +194,27 @@ export function Layout() {
         <Suspense fallback={<div className="min-h-[50vh] grid place-items-center"><Spinner className="h-6 w-6 text-ink-3" /></div>}><Outlet /></Suspense>
       </main>
     </div>
+  )
+}
+
+const THEME_LABEL: Record<Theme, string> = { system: 'System theme', light: 'Light theme', dark: 'Dark theme' }
+
+function ThemeButton() {
+  const [theme, setThemeState] = useState<Theme>(getTheme())
+  useEffect(() => {  // the account's saved choice wins on a new device
+    api<{ theme?: Theme | null }>('/me/prefs').then(p => {
+      if (p.theme && p.theme !== getTheme()) { setTheme(p.theme); setThemeState(p.theme) }
+    }).catch(() => undefined)
+  }, [])
+  const next = () => {
+    const t = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]
+    setTheme(t); setThemeState(t)
+    api('/me/prefs', { method: 'PATCH', body: { theme: t } }).catch(() => undefined)
+  }
+  const Icon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor
+  return (
+    <button className="btn-ghost btn-sm !px-1.5" onClick={next} aria-label={`${THEME_LABEL[theme]}. Change theme`} title={`${THEME_LABEL[theme]} (click to change)`}>
+      <Icon className="h-4 w-4" />
+    </button>
   )
 }

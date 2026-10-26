@@ -46,8 +46,8 @@ function Onboarding({ steps }: { steps: Dash['onboarding'] }) {
   )
 }
 
-const LIVE = '#3B4FB8'
-const TEST = '#1F9AA8'
+const LIVE = 'rgb(var(--chart-1))'
+const TEST = 'rgb(var(--chart-2))'
 
 function RunsChart({ days }: { days: Dash['days'] }) {
   const [hover, setHover] = useState<number | null>(null)
