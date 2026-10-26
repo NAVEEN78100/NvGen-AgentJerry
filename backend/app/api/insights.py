@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..engine import service
-from ..models import Agent, Approval, ApprovalItem, Execution, OutboxMessage, Reply, User
+from ..models import Agent, Approval, ApprovalItem, Execution, Organization, OutboxMessage, Reply, User
 from ..security import audit, current_user
 from . import serialize as S
 
@@ -155,6 +155,8 @@ def agent_duplicate(agent_id: str, user: User = Depends(current_user), db: Sessi
     if not a or a.org_id != user.org_id:
         raise HTTPException(404, "Agent not found.")
     state = json.loads(json.dumps(a.requirement or {}))
+    from ..plans import check_new_agent
+    check_new_agent(db, db.get(Organization, a.org_id))
     copy = Agent(org_id=a.org_id, user_id=user.id, name=f"Copy of {a.name}"[:200], goal=a.goal, prompt=a.prompt,
                  department=a.department, status="draft", requirement=state, trigger=a.trigger,
                  knowledge_ids=a.knowledge_ids, engine=a.engine,

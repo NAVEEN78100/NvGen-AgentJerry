@@ -43,6 +43,9 @@ class MemberIn(BaseModel):
 
 @router.post("/team")
 def team_add(body: MemberIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..models import Organization
+    from ..plans import check_new_seat
+    check_new_seat(db, db.get(Organization, user.org_id))
     email = body.email.strip().lower()
     if not EMAIL_RE.match(email):
         raise HTTPException(422, "Enter a valid email address.")

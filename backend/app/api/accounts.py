@@ -99,6 +99,9 @@ def invite(body: InviteIn, user: User = Depends(require_admin), db: Session = De
     existing = db.scalars(select(User).where(func.lower(User.email) == email)).first()
     if existing and (existing.org_id != user.org_id or existing.password_hash):
         raise HTTPException(409, "Someone with that email already has an account.")
+    if not existing:
+        from ..plans import check_new_seat
+        check_new_seat(db, db.get(Organization, user.org_id))
     m = existing or User(org_id=user.org_id, email=email, password_hash="")
     m.name = body.name.strip() or m.name or email.split("@")[0]
     m.title, m.role, m.active = body.title.strip(), body.role, True
@@ -277,6 +280,9 @@ def activate(member_id: str, user: User = Depends(require_admin), db: Session = 
     m = db.get(User, member_id)
     if not m or m.org_id != user.org_id:
         raise HTTPException(404, "Not found.")
+    if m.active is False:
+        from ..plans import check_new_seat
+        check_new_seat(db, db.get(Organization, user.org_id))
     m.active = True
     audit(db, user.org_id, user.name, "team.activated", "user", m.id, f"Turned {m.name} back on")
     db.commit()

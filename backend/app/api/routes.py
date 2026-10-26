@@ -787,6 +787,9 @@ def settings_patch(body: SettingsIn, user: User = Depends(require_admin), db: Se
         if not new.get("password") or new["password"] == "••••••••":
             new["password"] = old.get("password", "")
         new["password"] = encrypt(new["password"])
+        if new.get("enabled"):
+            from ..plans import check_real_email
+            check_real_email(org)
         if (old.get("username") or "").lower() != (new.get("username") or "").lower():
             st.pop("inbox_sync", None)  # a different mailbox starts its own reading position
         st["smtp"] = new
@@ -858,6 +861,35 @@ def mail_sync(user: User = Depends(require_admin), db: Session = Depends(get_db)
           f"Checked the mailbox: {result['replies']} replies, {result['bounces']} bounces")
     db.commit()
     return result
+
+
+@router.get("/usage")
+def usage_get(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..plans import PLANS, plan_of, usage
+    org = db.get(Organization, user.org_id)
+    return {"plan": plan_of(org), "usage": usage(db, org), "plans": [{"id": k, **v} for k, v in PLANS.items()],
+            "billing": "test"}  # no payment provider keys yet: plan changes are free and labelled test mode
+
+
+class PlanIn(BaseModel):
+    plan: str = Field(pattern="^(free|team|business)$")
+
+
+@router.patch("/plan")
+def plan_change(body: PlanIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Switch plan. Until billing keys are added this is test mode: no payment is taken."""
+    from ..plans import PLANS
+    org = db.get(Organization, user.org_id)
+    before = org.plan
+    org.plan = body.plan
+    st = dict(org.settings or {})
+    if not PLANS[body.plan]["real_email"] and (st.get("smtp") or {}).get("enabled"):
+        st["smtp"] = {**st["smtp"], "enabled": False}  # the new plan doesn't include real email
+        org.settings = st
+    audit(db, org.id, user.name, "plan.changed", "organization", org.id,
+          f"Plan changed from {PLANS.get(before, {}).get('label', before)} to {PLANS[body.plan]['label']} (test mode)")
+    db.commit()
+    return usage_get(user, db)
 
 
 @router.get("/admin/backups")

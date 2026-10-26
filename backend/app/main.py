@@ -16,6 +16,7 @@ from .api.accounts import router as accounts_router
 from .api.sessions import router as sessions_router
 from .db import Base, engine
 from .runtime import scheduler
+from .plans import LimitReached
 from .security import rate_limited
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -81,6 +82,11 @@ app.include_router(sessions_router)
 def health():
     from .engine import llm
     return {"ok": True, "engine": llm.status()}
+
+
+@app.exception_handler(LimitReached)
+async def plan_limit(request: Request, exc: LimitReached):
+    return JSONResponse(status_code=402, content={"detail": str(exc), "plan_limit": True})
 
 
 @app.exception_handler(Exception)

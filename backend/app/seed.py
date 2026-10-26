@@ -129,7 +129,7 @@ def seed(with_history: bool = True) -> None:
     with session_scope() as db:
         if db.scalars(select(Organization)).first():
             return
-        org = Organization(name="Brightpath Software", plan="team",
+        org = Organization(name="Brightpath Software", plan="business",  # demos never hit a limit
                            settings={"policy": {"require_approval_external": True, "require_approval_internal": False,
                                                 "max_emails_per_run": 50}})
         db.add(org)

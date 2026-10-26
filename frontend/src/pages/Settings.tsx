@@ -1,4 +1,4 @@
-import { Archive, Ban, Building2, Copy, Cpu, Lock, Mail, RefreshCw, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
+import { Archive, Ban, Building2, Copy, CreditCard, Cpu, Lock, Mail, RefreshCw, RotateCcw, ShieldCheck, Webhook, Wrench, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { TOOL_ICON } from '../components/WorkflowGraph'
@@ -199,6 +199,7 @@ export function SettingsPage() {
         </ul>
       </section>
 
+      <PlanUsage admin={admin} />
       {admin && <Backups />}
 
       {admin && (
@@ -272,6 +273,59 @@ function Backups() {
             <li key={x.name} className="flex items-center gap-3 py-2"><code className="flex-1 truncate text-xs">{x.name}</code>
               <span className="text-ink-3 tabular">{Math.max(1, Math.round(x.size / 1024))} KB · {dateTime(x.created_at)}</span></li>))}</ul>
         : <p className="mt-3 text-[13px] text-ink-3">No backups yet. The first nightly one runs at 2 AM, or press Back up now.</p>)}
+    </section>
+  )
+}
+
+type Usage = {
+  plan: { id: string; label: string; agents: number | null; emails_per_month: number | null; seats: number | null; real_email: boolean }
+  usage: { agents: number; emails_this_month: number; seats: number }
+  plans: { id: string; label: string; agents: number | null; emails_per_month: number | null; seats: number | null; real_email: boolean; price_inr: number; price_usd: number }[]
+  billing: string
+}
+
+function Meter({ label, used, limit }: { label: string; used: number; limit: number | null }) {
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0
+  return (
+    <div>
+      <div className="flex justify-between text-[13px]"><span>{label}</span><span className="tabular text-ink-2">{used.toLocaleString('en-IN')}{limit ? ` of ${limit.toLocaleString('en-IN')}` : ' · no limit'}</span></div>
+      <div className="mt-1 h-1.5 rounded-full bg-line overflow-hidden" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+        <div className={`h-full rounded-full ${pct >= 100 ? 'bg-f-approval' : pct >= 80 ? 'bg-f-trigger' : 'bg-f-action'}`} style={{ width: `${limit ? pct : 0}%` }} />
+      </div>
+    </div>
+  )
+}
+
+function PlanUsage({ admin }: { admin: boolean }) {
+  const u = useApi<Usage>('/usage')
+  const [busy, setBusy] = useState(false)
+  const change = async (plan: string) => {
+    setBusy(true)
+    try { u.setData(await api('/plan', { method: 'PATCH', body: { plan } })); toast.success('Plan changed (test mode, no payment)') }
+    catch (e: any) { toast.error(e.message) } finally { setBusy(false) }
+  }
+  if (!u.data) return u.error ? <div className="mt-5"><ErrorNote message={u.error} onRetry={u.reload} /></div> : null
+  const d = u.data
+  return (
+    <section className="card p-5 mt-5">
+      <h2 className="flex items-center gap-2 text-[16px] font-semibold"><CreditCard className="h-4 w-4 text-ink-2" />Plan and usage</h2>
+      <p className="mt-1 text-[13px] text-ink-2">You’re on <b className="text-ink">{d.plan.label}</b>. Limits are checked by the server: an agent, invite or email over the limit is refused with a clear message.</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <Meter label="Emails this month" used={d.usage.emails_this_month} limit={d.plan.emails_per_month} />
+        <Meter label="Agents" used={d.usage.agents} limit={d.plan.agents} />
+        <Meter label="People" used={d.usage.seats} limit={d.plan.seats} />
+      </div>
+      {admin && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {d.plans.map(p => (
+            <button key={p.id} disabled={busy || p.id === d.plan.id} onClick={() => change(p.id)}
+              className={p.id === d.plan.id ? 'btn-primary btn-sm' : 'btn-secondary btn-sm'}>
+              {p.label} · {p.price_inr ? `₹${p.price_inr.toLocaleString('en-IN')}/mo` : 'free'}
+            </button>
+          ))}
+          {d.billing === 'test' && <span className="text-xs text-ink-3">Test mode: switching plans takes no payment until billing keys are added.</span>}
+        </div>
+      )}
     </section>
   )
 }

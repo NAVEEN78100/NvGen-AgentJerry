@@ -757,7 +757,14 @@ def h_send(c: StepCtx) -> dict:
     sup = _suppressed(c.agent.org_id)
     with session_scope() as db:
         org = db.get(Organization, c.agent.org_id)
+        from ..plans import emails_left, plan_of
+        left = emails_left(db, org)
         for d in items:
+            if left is not None and left <= 0 and not db.scalars(select(OutboxMessage).where(
+                    OutboxMessage.idempotency_key == f"{c.agent.id}:{c.execution_id}:{d['key'] or d['to'].lower()}")).first():
+                failed.append({"to": d.get("to"), "error": f"Monthly email limit of the {plan_of(org)['label']} plan reached. "
+                                                          "An admin can upgrade the plan in Settings."})
+                continue
             if not EMAIL_RE.match(d.get("to", "")):
                 failed.append({"to": d.get("to"), "error": "invalid address"})
                 continue
@@ -780,6 +787,8 @@ def h_send(c: StepCtx) -> dict:
                                      touch=touch, message_id=mid))
                 db.flush()
                 sent.append(d)
+                if left is not None:
+                    left -= 1
             except DeliveryError as exc:
                 failed.append({"to": d["to"], "error": str(exc)})
             except IntegrityError:

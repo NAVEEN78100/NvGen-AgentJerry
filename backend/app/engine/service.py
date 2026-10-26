@@ -159,6 +159,8 @@ def evaluate(db: Session, agent: Agent, user: User) -> dict[str, Any]:
 
 
 def start(db: Session, user: User, prompt: str) -> Agent:
+    from ..plans import check_new_agent
+    check_new_agent(db, db.get(Organization, user.org_id))
     parsed, engine = _parse(prompt, user.name)
     agent = Agent(org_id=user.org_id, user_id=user.id, prompt=prompt, engine=engine, status="draft",
                   requirement={"parsed": parsed, "answers": {}})
