@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, Hourglass, Radio, 
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
+import { CsvPreview, RelatedFiles } from '../components/AnalysisResult'
 import { DraftCard } from '../components/DraftCard'
 import { TOOL_ICON } from '../components/WorkflowGraph'
 import { ErrorNote, Modal, ModeTag, RunStatusPill, Skeleton, Spinner } from '../components/ui'
@@ -11,7 +12,7 @@ import { api } from '../lib/api'
 import { BG, CATEGORY_FIELD, HEX } from '../lib/fields'
 import { dateTime, duration, timeAgo } from '../lib/format'
 import { useApi, useEventStream } from '../lib/hooks'
-import type { Agent, Draft, Run, RunLog } from '../lib/types'
+import type { Agent, Draft, Recommendations, ResultTable, Run, RunLog } from '../lib/types'
 
 const ACTIVE = ['queued', 'running']
 
@@ -66,6 +67,12 @@ function StepOutput({ log, onPreview }: { log: RunLog; onPreview: (d: Draft[]) =
           {o.count > 1 && <button className="btn-secondary btn-sm" onClick={() => onPreview(o.samples)}>See {Math.min(3, o.count)} sample drafts</button>}
         </div>
       ) : null
+    case 'data.analyze':
+      return <div className="text-[13px] text-ink-2">{o.row_count} rows across {o.column_count} columns · {(o.tables || []).map((t: ResultTable) => t.title).join(' · ')}. The full table is shown at the top of this page.</div>
+    case 'search.recommend':
+      return o.results?.length ? (
+        <div className="flex flex-wrap gap-1.5">{o.results.map((f: any) => <span key={f.id} className="h-6 px-2 rounded-md text-xs font-medium inline-flex items-center gap-1" style={{ background: BG.knowledge, color: HEX.knowledge }}>{f.name}<span className="opacity-70">· {f.score}%</span></span>)}</div>
+      ) : <div className="text-[13px] text-ink-2">No other uploaded file relates to this analysis.</div>
     case 'safety.check':
       return o.issues?.length ? (
         <ul className="space-y-1 text-[13px]">{o.issues.map((x: any, i: number) => <li key={i}><b className="font-semibold">{x.to}</b>: <span className="text-ink-2">{x.flags.map((f: any) => f.text).join(' ')}</span></li>)}</ul>
@@ -82,7 +89,7 @@ function StepOutput({ log, onPreview }: { log: RunLog; onPreview: (d: Draft[]) =
 
 function StepRow({ log, isLast, onPreview }: { log: RunLog; isLast: boolean; onPreview: (d: Draft[]) => void }) {
   const [open, setOpen] = useState(false)
-  const field = CATEGORY_FIELD[{ 'spreadsheet.read': 'data', 'data.filter': 'audience', 'memory.exclude': 'memory', 'memory.record': 'memory', 'knowledge.retrieve': 'knowledge', 'ai.draft': 'ai', 'data.summarize': 'ai', 'ai.draft_report': 'ai', 'safety.check': 'safety', 'approval.request': 'approval', 'email.send': 'action', 'notify.summary': 'output', 'compliance.suppress': 'safety', 'spreadsheet.update': 'data' }[log.tool] || 'ai']
+  const field = CATEGORY_FIELD[{ 'spreadsheet.read': 'data', 'data.filter': 'audience', 'memory.exclude': 'memory', 'memory.record': 'memory', 'knowledge.retrieve': 'knowledge', 'ai.draft': 'ai', 'data.summarize': 'ai', 'ai.draft_report': 'ai', 'safety.check': 'safety', 'approval.request': 'approval', 'email.send': 'action', 'notify.summary': 'output', 'compliance.suppress': 'safety', 'spreadsheet.update': 'data', 'data.analyze': 'ai', 'search.recommend': 'knowledge' }[log.tool] || 'ai']
   const Icon = TOOL_ICON[log.tool]
   const hasOutput = ['passed', 'waiting'].includes(log.status) && Object.keys(log.output || {}).length > 0 && log.tool !== 'notify.summary' && log.tool !== 'memory.record' && !(log.tool === 'spreadsheet.update' && !log.output?.version)
   useEffect(() => { if (log.status === 'waiting') setOpen(false) }, [log.status])
@@ -172,6 +179,9 @@ export function RunView() {
       if (kind === 'cancel') { await api(`/runs/${r.id}/cancel`, { method: 'POST' }); toast('Run cancelled'); run.reload() }
     } catch (e: any) { toast.error(e.message) } finally { setBusy(null) }
   }
+  const analysis = r.logs.find(l => l.tool === 'data.analyze' && l.status === 'passed')?.output as { tables?: ResultTable[] } | undefined
+  const recs = r.logs.find(l => l.tool === 'search.recommend' && l.status === 'passed')?.output as Recommendations | undefined
+  const isAnalysis = r.logs.some(l => l.tool === 'data.analyze')
   const approvalDrafts = r.logs.find(l => l.tool === 'approval.request')?.output?.drafts as Draft[] | undefined
 
   return (
@@ -191,9 +201,14 @@ export function RunView() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
-        <ol className="card p-5 sm:p-6" aria-label="Steps">
-          {r.logs.map((l, i) => <StepRow key={l.step_id} log={l} isLast={i === r.logs.length - 1} onPreview={setPreview} />)}
-        </ol>
+        <div className="space-y-6 min-w-0">
+          {analysis?.tables?.length ? <CsvPreview tables={analysis.tables} runId={r.id} /> : null}
+          {recs && agentId ? <RelatedFiles key={`${r.id}:${recs.prompt}`} agentId={agentId} initial={recs} suggested={a?.search_prompt?.suggested || recs.suggested_prompt}
+            saved={a?.search_prompt?.edited ? a.search_prompt.current : ''} /> : null}
+          <ol className="card p-5 sm:p-6" aria-label="Steps">
+            {r.logs.map((l, i) => <StepRow key={l.step_id} log={l} isLast={i === r.logs.length - 1} onPreview={setPreview} />)}
+          </ol>
+        </div>
 
         <aside className="lg:sticky lg:top-20 space-y-4">
           <AnimatePresence mode="wait">
@@ -209,7 +224,7 @@ export function RunView() {
                 <div className="flex items-center gap-2 text-f-action font-semibold text-[13.5px]"><Check className="h-4 w-4" />Test passed</div>
                 <p className="mt-2 text-[14px] text-ink">{s.headline}</p>
                 <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                  {[['Loaded', s.loaded], ['Matched', s.matched ?? s.loaded], ['Drafts', s.drafted]].map(([k, v]) => (
+                  {(isAnalysis ? [['Loaded', s.loaded], ['Analysed', s.analysed], ['Files found', s.recommended]] : [['Loaded', s.loaded], ['Matched', s.matched ?? s.loaded], ['Drafts', s.drafted]]).map(([k, v]) => (
                     <div key={k as string} className="rounded-lg bg-paper py-2"><dd className="font-display text-[22px] font-semibold tabular">{v ?? '—'}</dd><dt className="text-2xs text-ink-3 font-semibold">{k}</dt></div>
                   ))}
                 </dl>
@@ -223,7 +238,7 @@ export function RunView() {
                       <button className="btn-primary btn-lg w-full" onClick={() => act('deploy')} disabled={!!busy}>{busy === 'deploy' ? <Spinner /> : <Radio className="h-4 w-4" />}Go live</button>
                     )}
                     <button className="btn-secondary w-full" onClick={() => act('live')} disabled={!!busy}>{busy === 'live' ? <Spinner /> : <ArrowRight className="h-4 w-4" />}Run it for real now</button>
-                    <p className="text-xs text-ink-3">Real runs still stop for your approval before anything is sent.</p>
+                    <p className="text-xs text-ink-3">{isAnalysis ? 'This agent only reads and analyses — it never sends anything.' : 'Real runs still stop for your approval before anything is sent.'}</p>
                   </div>
                 )}
               </motion.div>
@@ -233,13 +248,15 @@ export function RunView() {
                 <div className="flex items-center gap-2 text-f-action font-semibold text-[13.5px]"><Check className="h-4 w-4" />Run finished</div>
                 <p className="mt-2 text-[14px] text-ink">{s.headline}</p>
                 <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                  {[['Sent', s.sent], ['Rejected', s.rejected ?? 0], ['Skipped', s.skipped_memory ?? 0]].map(([k, v]) => (
+                  {(isAnalysis ? [['Loaded', s.loaded], ['Analysed', s.analysed], ['Files found', s.recommended]] : [['Sent', s.sent], ['Rejected', s.rejected ?? 0], ['Skipped', s.skipped_memory ?? 0]]).map(([k, v]) => (
                     <div key={k as string} className="rounded-lg bg-paper py-2"><dd className="font-display text-[22px] font-semibold tabular">{v ?? 0}</dd><dt className="text-2xs text-ink-3 font-semibold">{k}</dt></div>
                   ))}
                 </dl>
                 <div className="mt-4 flex gap-2">
-                  <Link to="/outbox" className="btn-secondary flex-1">Open outbox</Link>
-                  <Link to={`/agents/${agentId}?tab=memory`} className="btn-ghost flex-1">Agent memory</Link>
+                  {isAnalysis ? <Link to={`/agents/${agentId}`} className="btn-secondary flex-1">Open agent</Link> : <>
+                    <Link to="/outbox" className="btn-secondary flex-1">Open outbox</Link>
+                    <Link to={`/agents/${agentId}?tab=memory`} className="btn-ghost flex-1">Agent memory</Link>
+                  </>}
                 </div>
               </motion.div>
             )}
@@ -257,7 +274,7 @@ export function RunView() {
             {ACTIVE.includes(r.status) && (
               <motion.div key="run" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="card p-5">
                 <div className="flex items-center gap-2 text-brand font-semibold text-[13.5px]"><Spinner />Running step {Math.min(done + 1, r.logs.length)} of {r.logs.length}</div>
-                <p className="mt-2 text-[13px] text-ink-2">{r.mode === 'test' ? 'Test mode: real data, real drafts, no emails sent and nothing remembered.' : 'Live run. It will pause before anything is sent.'}</p>
+                <p className="mt-2 text-[13px] text-ink-2">{r.mode === 'test' ? 'Test mode: real data, real drafts, no emails sent and nothing remembered.' : isAnalysis ? 'Live run. Read-only — nothing is sent.' : 'Live run. It will pause before anything is sent.'}</p>
               </motion.div>
             )}
           </AnimatePresence>

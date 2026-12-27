@@ -169,6 +169,8 @@ TEMPLATES = [
      "prompt": "Find shortlisted candidates in the candidates spreadsheet and draft formal interview invitations for me to review before sending."},
     {"id": "report", "department": "sales", "title": "Weekly pipeline report",
      "prompt": "Every Friday at 5pm, summarize the sales pipeline and email it to my manager."},
+    {"id": "analysis", "department": "sales", "title": "Analyse a CSV and find related files",
+     "prompt": "Analyse my sales leads CSV and show me the results, then recommend related files."},
     {"id": "event", "department": "hr", "title": "Runs when a file is updated",
      "prompt": "Whenever the candidates spreadsheet is updated, draft interview invitations for shortlisted candidates for me to review."},
 ]
@@ -318,6 +320,82 @@ def agent_runs(agent_id: str, user: User = Depends(current_user), db: Session = 
     a = _agent(db, user, agent_id)
     rows = db.scalars(select(Execution).where(Execution.agent_id == a.id).order_by(Execution.started_at.desc()).limit(50)).all()
     return [S.execution_out(r, a.name) for r in rows]
+
+
+# ------------------------------------------------------------------ analysis: related files + result download
+class PromptEdit(BaseModel):
+    prompt: str = Field(min_length=3, max_length=2000)
+
+
+def _analysis_agent(db: Session, user: User, agent_id: str) -> Agent:
+    a = _agent(db, user, agent_id)
+    if ((a.requirement or {}).get("spec") or {}).get("pattern") != "analysis":
+        raise HTTPException(409, "Only analysis agents have a related-files search.")
+    return a
+
+
+def _clean_search_prompt(text: str) -> str:
+    from ..runtime import recommend
+    p = recommend.clean_prompt(text)
+    if len(p) < 3:
+        raise HTTPException(422, "Write a few words about what you’re looking for.")
+    return p
+
+
+@router.post("/agents/{agent_id}/recommend")
+def agent_recommend(agent_id: str, body: PromptEdit, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Search the related files with a prompt the user typed. Nothing is saved."""
+    from ..runtime import recommend
+    a = _analysis_agent(db, user, agent_id)
+    prompt = _clean_search_prompt(body.prompt)
+    fid = (((a.requirement or {}).get("spec") or {}).get("source") or {}).get("file_id")
+    return recommend.search(db, user.org_id, fid, prompt)
+
+
+@router.put("/agents/{agent_id}/search-prompt")
+def agent_search_prompt_save(agent_id: str, body: PromptEdit, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Keep the edited prompt: every later run of this agent searches with it."""
+    a = _analysis_agent(db, user, agent_id)
+    prompt = _clean_search_prompt(body.prompt)
+    a.requirement = {**(a.requirement or {}), "search_prompt": prompt}
+    audit(db, user.org_id, user.name, "agent.search_prompt", "agent", a.id, f"Edited the search prompt of “{a.name}”")
+    db.commit()
+    return S.search_prompt_out(a)
+
+
+@router.delete("/agents/{agent_id}/search-prompt")
+def agent_search_prompt_reset(agent_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = _analysis_agent(db, user, agent_id)
+    st = dict(a.requirement or {})
+    st.pop("search_prompt", None)
+    a.requirement = st
+    audit(db, user.org_id, user.name, "agent.search_prompt", "agent", a.id, f"Reset the search prompt of “{a.name}”")
+    db.commit()
+    return S.search_prompt_out(a)
+
+
+@router.get("/runs/{run_id}/tables/{index}/download")
+def run_table_download(run_id: str, index: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """One analysis result table as a CSV file."""
+    import csv
+    import io
+    from ..runtime.files import safe_cell
+    ex = db.get(Execution, run_id)
+    if not ex or ex.org_id != user.org_id:
+        raise HTTPException(404, "Run not found.")
+    log = db.scalars(select(ExecutionLog).where(ExecutionLog.execution_id == ex.id, ExecutionLog.tool == "data.analyze")).first()
+    tables = ((log.output if log else None) or {}).get("tables") or []
+    if index < 0 or index >= len(tables) or log.status != "passed":
+        raise HTTPException(404, "That result isn’t available.")
+    t = tables[index]
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([safe_cell(c) for c in t["columns"]])
+    for r in t["rows"]:
+        w.writerow([safe_cell(r.get(c, "")) for c in t["columns"]])
+    name = re.sub(r"[^A-Za-z0-9]+", "-", t["title"]).strip("-").lower() or "result"
+    return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
 
 
 @router.get("/agents/{agent_id}/memory")

@@ -70,6 +70,13 @@ Show the **Memory** tab with **Forget**.
 - **Activity log**: who built, tested, approved and sent what, and when.
 - **Settings**: safety policy toggles, sandbox vs SMTP (with **Send test email to me**; the password is stored encrypted), tool catalogue (sensitive tools marked with a lock), AI engine (offline now, Claude with one env var).
 
+## Bonus: analyse a CSV, no email (1.5 min)
+- **Create agent** → "Analyse my sales leads CSV and show me the results, then recommend related files." → **Run a safe test**.
+- The run page opens with the **Result preview**: the breakdown by status as a table (switch to *Column profile*; **Download CSV** saves either one).
+- Below it, **Recommended files**: your other uploaded files, ranked, each with why ("Shares columns: Company, Owner, Deal Value").
+- Edit the **Search prompt** (for example "invoices payment due amount") → **Search with this prompt** re-ranks instantly. **Save for future runs** keeps it; **Reset to suggested** brings Jerry's version back.
+- Nothing is ever sent: there is no email or approval step, and the validator enforces that.
+
 ## Likely questions
 - **"Dark mode?"** The moon icon next to your name switches System / Light / Dark; the choice follows you to other devices.
 - **"How do you know the screens work?"** Six browser tests drive the real UI on every push, including this exact demo flow and an accessibility scan of every screen. `cd frontend && npm run e2e` runs them locally.

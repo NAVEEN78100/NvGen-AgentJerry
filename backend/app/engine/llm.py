@@ -185,7 +185,7 @@ def call_json(system: str, user: str, max_tokens: int = 2000) -> Any:
 UNDERSTAND_SYSTEM = """You convert a business user's plain-language automation request into JSON.
 Return ONLY a JSON object with these keys (use null when the user did not say):
 {
- "purpose": one of "follow_up","payment_reminder","interview_invite","welcome","thank_you","custom","report" or null,
+ "purpose": one of "follow_up","payment_reminder","interview_invite","welcome","thank_you","custom","report","analysis" or null (analysis = just look at / analyse a spreadsheet, no email),
  "entity": {"singular": str, "plural": str} or null,       // who the agent targets, e.g. lead/leads
  "department": one of "sales","hr","finance","support","general",
  "trigger": {"type": "schedule"|"manual"|null, "frequency": "daily"|"weekdays"|"weekly"|"monthly"|null,
@@ -206,7 +206,7 @@ def understand(text: str) -> dict[str, Any]:
     out = call_json(UNDERSTAND_SYSTEM, text, max_tokens=800)
     if not isinstance(out, dict):
         raise LLMUnavailable("understanding did not return an object")
-    allowed_p = {"follow_up", "payment_reminder", "interview_invite", "welcome", "thank_you", "custom", "report", None}
+    allowed_p = {"follow_up", "payment_reminder", "interview_invite", "welcome", "thank_you", "custom", "report", "analysis", None}
     if out.get("purpose") not in allowed_p:
         out["purpose"] = None
     tr = out.get("trigger") or {}

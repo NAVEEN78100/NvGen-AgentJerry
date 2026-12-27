@@ -328,6 +328,13 @@ def _summarize(data: dict, mode: str, agent: Agent) -> dict[str, Any]:
         "followups": data.get("_followups", 0),
         "suppressed": data.get("_suppressed", 0),
     }
+    if ((agent.requirement or {}).get("spec") or {}).get("pattern") == "analysis":
+        n_rec = data.get("_recommended", 0)
+        s["analysed"] = data.get("_matched", 0)
+        s["recommended"] = n_rec
+        s["headline"] = (f"{'Test passed — ' if mode == 'test' else ''}Analysed {s['analysed']} {ent['plural']}"
+                         f" and found {n_rec} related file{'s' if n_rec != 1 else ''}. Nothing was sent.")
+        return s
     if mode == "test":
         s["headline"] = (f"Test passed — {s['drafted']} drafts would be sent for your approval. Nothing real happened."
                          if s["drafted"] else f"Test passed — no {ent['plural']} need emails right now.")
@@ -647,6 +654,103 @@ def h_draft_report(c: StepCtx) -> dict:
     return {"message": f"Wrote the report email for {to}.", "output": {"samples": [draft]}, "data": {"drafts": [draft]}}
 
 
+MAX_PREVIEW_ROWS = 200
+
+
+def _fmt_num(n: float) -> str:
+    return str(int(n)) if float(n).is_integer() else f"{n:.2f}".rstrip("0").rstrip(".")
+
+
+def _column_type(values: list[str]) -> str:
+    if not values:
+        return "empty"
+    sample = values[:200]
+    if sum(bool(EMAIL_RE.match(v)) for v in sample) / len(sample) > 0.8:
+        return "email"
+    if sum(parse_number(v) is not None and re.fullmatch(r"[\s$€£₹,.\-+0-9%]+", v) is not None for v in sample) / len(sample) > 0.8:
+        return "number"
+    if sum(parse_date(v) is not None for v in sample) / len(sample) > 0.8:
+        return "date"
+    return "text"
+
+
+def analyze_rows(columns: list[str], rows: list[dict], group_by: str | None, sum_col: str | None) -> list[dict]:
+    """The analysis result tables: a breakdown by group and a profile of every column."""
+    tables: list[dict] = []
+    n = len(rows)
+    if not group_by:  # pick a sensible category column when the sheet didn't name one
+        for col in columns:
+            vals = {str(r.get(col, "")).strip() for r in rows if str(r.get(col, "")).strip()}
+            if 2 <= len(vals) <= min(20, max(2, n // 2)) and _column_type(list(vals)) == "text":
+                group_by = col
+                break
+    if group_by or sum_col:
+        groups: dict[str, dict] = {}
+        for r in rows:
+            key = (str(r.get(group_by, "")).strip() or "—") if group_by else "All rows"
+            g = groups.setdefault(key, {"count": 0, "total": 0.0})
+            g["count"] += 1
+            if sum_col:
+                g["total"] += parse_number(r.get(sum_col, "")) or 0
+        cols = [group_by or "Group", "Rows", "Share"] + ([f"Total {sum_col}", f"Average {sum_col}"] if sum_col else [])
+        body = []
+        for key, g in sorted(groups.items(), key=lambda kv: -kv[1]["count"]):
+            row = {cols[0]: key, "Rows": str(g["count"]), "Share": f"{g['count'] / n:.0%}" if n else "0%"}
+            if sum_col:
+                row[cols[3]] = _fmt_num(g["total"])
+                row[cols[4]] = _fmt_num(g["total"] / g["count"]) if g["count"] else "0"
+            body.append(row)
+        tables.append({"title": f"Breakdown by {group_by}" if group_by else "Totals", "columns": cols,
+                       "rows": body[:MAX_PREVIEW_ROWS], "total_rows": len(body)})
+    prof_cols = ["Column", "Type", "Filled", "Missing", "Unique", "Min", "Max", "Average / most common"]
+    prof = []
+    for col in columns:
+        vals = [str(r.get(col, "")).strip() for r in rows if str(r.get(col, "")).strip()]
+        kind = _column_type(vals)
+        row = {"Column": col, "Type": kind, "Filled": str(len(vals)), "Missing": str(n - len(vals)),
+               "Unique": str(len(set(vals))), "Min": "", "Max": "", "Average / most common": ""}
+        if kind == "number":
+            nums = [x for x in (parse_number(v) for v in vals) if x is not None]
+            if nums:
+                row.update({"Min": _fmt_num(min(nums)), "Max": _fmt_num(max(nums)), "Average / most common": _fmt_num(sum(nums) / len(nums))})
+        elif kind == "date":
+            ds = sorted(d for d in (parse_date(v) for v in vals) if d)
+            if ds:
+                row.update({"Min": ds[0].isoformat(), "Max": ds[-1].isoformat()})
+        elif vals:
+            top, cnt = sorted(((v, vals.count(v)) for v in set(vals)), key=lambda kv: (-kv[1], kv[0]))[0]
+            row["Average / most common"] = f"{top} ({cnt})"
+        prof.append(row)
+    tables.append({"title": "Column profile", "columns": prof_cols, "rows": prof[:MAX_PREVIEW_ROWS], "total_rows": len(prof)})
+    return tables
+
+
+def h_analyze(c: StepCtx) -> dict:
+    rows = c.data.get("rows", [])
+    columns = [col for col in (c.req.get("columns") or (list(rows[0].keys()) if rows else [])) if not str(col).startswith("_")]
+    tables = analyze_rows(columns, rows, c.params.get("group_by"), c.params.get("sum"))
+    out = {"tables": tables, "row_count": len(rows), "column_count": len(columns)}
+    return {"message": f"Analysed {len(rows)} {c.ent['plural']} across {len(columns)} columns.",
+            "output": out, "data": {"analysis": out, "_matched": len(rows)}}
+
+
+def h_recommend(c: StepCtx) -> dict:
+    from . import recommend
+    override = ((c.agent.requirement or {}).get("search_prompt") or "").strip()
+    prompt = recommend.clean_prompt(override or c.params.get("search_prompt"))
+    if not prompt:
+        raise StepFailed("There is no search prompt. Add one on the run page and try again.")
+    with session_scope() as db:
+        found = recommend.search(db, c.agent.org_id, c.params.get("file_id"), prompt)
+    n = len(found["results"])
+    msg = (f"Found {n} related file{'s' if n != 1 else ''} you uploaded earlier." if n else
+           "No other uploaded files relate to this analysis yet." if found["scanned"] else
+           "You haven’t uploaded any other files yet, so there is nothing to recommend.")
+    out = {"prompt": prompt, "suggested_prompt": c.params.get("suggested_prompt") or prompt,
+           "edited": bool(override), "results": found["results"], "scanned": found["scanned"]}
+    return {"message": msg, "output": out, "data": {"recommendations": out, "_recommended": n}}
+
+
 RISKY = [r"\bguarantee(d)?\b", r"\b100%\b", r"\brisk[- ]free\b", r"\bact now\b", r"\bwire (the )?money\b",
          r"\burgent(ly)? transfer\b", r"\bpassword\b", r"\bbank account (number|details)\b"]
 
@@ -852,6 +956,7 @@ HANDLERS: dict[str, Callable[[StepCtx], dict]] = {
     "ai.draft_report": h_draft_report, "safety.check": h_safety, "approval.request": h_approval,
     "email.send": h_send, "memory.record": h_mem_record, "notify.summary": h_notify,
     "compliance.suppress": h_suppress, "spreadsheet.update": h_sheet_update,
+    "data.analyze": h_analyze, "search.recommend": h_recommend,
 }
 assert set(HANDLERS) == set(TOOLS), "every registered tool needs a handler"
 

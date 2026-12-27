@@ -57,6 +57,7 @@ def _first_org_ids(client, auth):
         ids["entry_id"] = str(mem.id) if mem else "0"
         ses = db.scalars(select(M.AuthSession).where(M.AuthSession.org_id == org_id)).first()
         ids["session_id"] = ses.id  # a real signed-in device of Naveen's
+        ids["index"] = "0"  # which result table of a run
         ids["token"] = "guessed-not-issued-token"  # invite/reset links: a guess must be refused
     return ids
 
@@ -65,6 +66,8 @@ def _first_org_ids(client, auth):
 BODIES = {
     ("POST", "/api/studio/{agent_id}/answer"): {"answers": {}},
     ("POST", "/api/studio/{agent_id}/refine"): {"text": "make it formal"},
+    ("POST", "/api/agents/{agent_id}/recommend"): {"prompt": "sales leads"},
+    ("PUT", "/api/agents/{agent_id}/search-prompt"): {"prompt": "sales leads"},
     ("PATCH", "/api/agents/{agent_id}"): {"name": "Stolen"},
     ("POST", "/api/agents/{agent_id}/runs"): {"mode": "test"},
     ("POST", "/api/approvals/{approval_id}/decide"): {"decisions": []},

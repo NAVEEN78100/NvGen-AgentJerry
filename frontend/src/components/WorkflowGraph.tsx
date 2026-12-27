@@ -2,7 +2,7 @@ import { Background, Handle, Position, ReactFlow, type Edge, type Node, type Nod
 import '@xyflow/react/dist/style.css'
 import clsx from 'clsx'
 import {
-  BarChart3, Bell, BookOpen, Bookmark, Check, FileCheck2, FileSpreadsheet, FileText, Filter, History, Hourglass, Lock, UserX,
+  BarChart3, Bell, BookOpen, Sparkles, Table2, Bookmark, Check, FileCheck2, FileSpreadsheet, FileText, Filter, History, Hourglass, Lock, UserX,
   PenLine, Send, ShieldCheck, UserCheck, X,
 } from 'lucide-react'
 import { memo, useMemo } from 'react'
@@ -15,6 +15,7 @@ export const TOOL_ICON: Record<string, typeof Send> = {
   'knowledge.retrieve': BookOpen, 'ai.draft': PenLine, 'data.summarize': BarChart3, 'ai.draft_report': FileText,
   'safety.check': ShieldCheck, 'approval.request': UserCheck, 'email.send': Send, 'memory.record': Bookmark,
   'notify.summary': Bell, 'compliance.suppress': UserX, 'spreadsheet.update': FileCheck2,
+  'data.analyze': Table2, 'search.recommend': Sparkles,
 }
 
 type NodeData = { step: Step; index: number; status?: string; selected?: boolean; message?: string }

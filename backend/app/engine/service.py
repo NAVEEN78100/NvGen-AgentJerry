@@ -119,7 +119,8 @@ def _summary_fields(req: dict[str, Any]) -> list[dict[str, Any]]:
     fields = []
     if req.get("purpose"):
         fields.append({"field": "action", "label": "What it does",
-                       "value": f"Drafts {req['message']['noun']}" if req["pattern"] == "outreach" else "Emails a summary report"})
+                       "value": "Analyses the data and shows the result as a CSV preview" if req["pattern"] == "analysis" else
+                       f"Drafts {req['message']['noun']}" if req["pattern"] == "outreach" else "Emails a summary report"})
     fields.append({"field": "trigger", "label": "When it runs", "value": trigger_label(req.get("trigger")) if req.get("trigger") else None})
     fields.append({"field": "data", "label": "Where the data is",
                    "value": req["source"].get("file_name") or (req["source"].get("hint") and f"“{req['source']['hint']}” — file not chosen yet")})
@@ -133,12 +134,15 @@ def _summary_fields(req: dict[str, Any]) -> list[dict[str, Any]]:
         if (req.get("writeback") or {}).get("enabled"):
             wb = req["writeback"]
             fields.append({"field": "data", "label": "Updates the sheet", "value": f"Sets {wb['column']} to “{wb['value']}” and records the date"})
+    elif req["pattern"] == "analysis":
+        fields.append({"field": "knowledge", "label": "Related files", "value": "Recommends CSV files you uploaded earlier (search prompt is editable)"})
     else:
         fields.append({"field": "output", "label": "Who receives it", "value": req["recipient"].get("email")})
     if req["knowledge"]["enabled"]:
         fields.append({"field": "knowledge", "label": "Knowledge it uses", "value": ", ".join(req["knowledge"]["titles"])})
     fields.append({"field": "approval", "label": "Safety check",
-                   "value": "Waits for your approval before sending" if req["approval"]["required"] else "Sends without approval"})
+                   "value": "Read-only — nothing is ever sent" if req["pattern"] == "analysis" else
+                   "Waits for your approval before sending" if req["approval"]["required"] else "Sends without approval"})
     return fields
 
 

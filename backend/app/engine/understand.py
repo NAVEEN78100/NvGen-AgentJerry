@@ -44,9 +44,13 @@ PURPOSES: list[tuple[str, str]] = [
     (r"\bemails?\b|\bmessages?\b|\bmail\b|\breach\s+out\b|\bwrite\s+to\b|\bnotify\b", "custom"),
 ]
 
+# "analyse my CSV" with no email intent is a read-only analysis: the result is shown on screen as a CSV preview
+ANALYSIS_RE = r"\b(analy[sz]\w*|insights?|break\s?down|explore|statistics)\b"
+EMAIL_INTENT_RE = r"\b(e-?mails?|mail|send|notify|remind\w*|follow[\s-]?ups?|invit\w+|welcome|onboard\w*|thank\w*|chase|nudge|ping)\b"
+
 PURPOSE_DEFAULT_ENTITY = {
     "follow_up": "lead", "payment_reminder": "invoice", "interview_invite": "candidate",
-    "welcome": "customer", "thank_you": "customer", "custom": "contact", "report": "lead",
+    "welcome": "customer", "thank_you": "customer", "custom": "contact", "report": "lead", "analysis": "record",
 }
 
 ACTION_PATTERNS = [
@@ -160,7 +164,10 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
     # purpose
     purpose = None
     purpose_match = None
-    for pat, p in PURPOSES:
+    m = re.search(ANALYSIS_RE, t)
+    if m and not re.search(EMAIL_INTENT_RE, t):
+        purpose, purpose_match = "analysis", m
+    for pat, p in ([] if purpose else PURPOSES):
         m = re.search(pat, t)
         if m:
             purpose = p
@@ -218,7 +225,7 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
             _span(spans, m, "action", "What it does")
     if purpose_match:
         _span(spans, purpose_match, "action", "What it does")
-    wants_send = "send" in actions or purpose in ("follow_up", "payment_reminder", "interview_invite", "welcome", "thank_you", "report")
+    wants_send = purpose != "analysis" and "send" in actions or purpose in ("follow_up", "payment_reminder", "interview_invite", "welcome", "thank_you", "report")
 
     # data source
     source = {"kind": None, "hint": None}

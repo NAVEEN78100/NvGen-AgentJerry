@@ -27,6 +27,7 @@ It also covers the work around the core loop:
 - **Health guard.** An agent is auto-paused after 3 failed live runs in a row.
 - **Recipes.** Duplicate an agent, or export/import it as a portable recipe.
 - **Engine quality.** A labelled tuning set and a held-out set, with field-level accuracy shown in the app and enforced as a test.
+- **CSV analysis.** "Analyse my sales leads CSV and recommend related files" builds a read-only agent. Its result is shown on screen as a CSV preview (a breakdown by group and a profile of every column, each downloadable), followed by a separate **Recommended files** section: your other uploaded CSV/Excel files ranked by relevance, each with the reason. The search prompt Jerry writes is editable. Search again with your own words, save it for future runs, or reset it. Local and free: no AI service is used for the matching.
 - **Command palette** (Ctrl+K) and a getting-started checklist.
 
 ## Quick start
@@ -70,7 +71,7 @@ AI Engine:  Understand → Clarify (checklist) → Plan (tool grounding) → Val
 Execution Controller (thread pool): test/live modes · approval pause/resume · retries · idempotency
         │
 Tools: spreadsheet.read · data.filter · memory.exclude/record · knowledge.retrieve · ai.draft
-       data.summarize · ai.draft_report · safety.check · approval.request · email.send · notify
+       data.summarize · data.analyze · search.recommend · ai.draft_report · safety.check · approval.request · email.send · notify
         │
 SQLite (default) / PostgreSQL · BM25 knowledge index · APScheduler · Sandbox outbox / SMTP
 ```
