@@ -111,22 +111,32 @@ def test_digest_send_now_needs_real_email(client, auth):
 
 
 def test_run_events_stream_ends_quietly_when_the_run_disappears(client, auth):
+    import threading
+
     from app.db import SessionLocal
     from app.models import Execution, ExecutionLog
     _, run_id = _sent_live_run(client, auth)
     with SessionLocal() as db:
         db.get(Execution, run_id).status = "running"  # still going when the viewer opens it
         db.commit()
-    with client.stream("GET", f"/api/runs/{run_id}/events", headers=auth) as r:
-        lines = r.iter_lines()
-        first = next(line for line in lines if line.startswith("data: "))
-        assert json.loads(first[6:])["status"] == "running"
-        with SessionLocal() as db:  # removed mid-stream
+
+    def remove_run():  # removed mid-stream. TestClient only returns once the stream has ended,
+        with SessionLocal() as db:  # so this has to happen from another thread, not inside the `with`
             db.query(ExecutionLog).filter(ExecutionLog.execution_id == run_id).delete()
             db.query(Execution).filter(Execution.id == run_id).delete()
             db.commit()
-        rest = list(lines)  # the stream finishes instead of erroring
-    assert not any(line.startswith("data: ") for line in rest)
+
+    timer = threading.Timer(1.0, remove_run)
+    timer.start()
+    try:
+        with client.stream("GET", f"/api/runs/{run_id}/events", headers=auth) as r:
+            assert r.status_code == 200
+            events = [json.loads(line[6:]) for line in r.iter_lines() if line.startswith("data: ")]
+    finally:
+        timer.join()
+    # the viewer saw the run while it existed, then the stream finished instead of erroring
+    assert len(events) == 1 and events[0]["status"] == "running"
+
 
 
 
