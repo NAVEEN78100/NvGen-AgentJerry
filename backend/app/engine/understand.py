@@ -37,16 +37,20 @@ PURPOSES: list[tuple[str, str]] = [
     # (regex, purpose) — order matters: first match wins for purpose
     (r"\b(weekly|daily|monthly)?\s*(summary|summari[sz]e|report|digest|overview|recap|dashboard)\b", "report"),
     (r"\bfollow[\s-]?ups?\b", "follow_up"),
-    (r"\b(payment\s+)?remind(er|ers)?\b|\bchase\b|\bcollect(ion)?\b", "payment_reminder"),
+    (r"\b(payment\s+)?remind(er|ers)?\b|\bchase\b|\bcollect(ion)?\b|\bnudge\b|\bping\b", "payment_reminder"),
     (r"\binterview\b|\binvit(e|ation|ations)\b", "interview_invite"),
     (r"\bwelcome\b|\bonboard(ing)?\b", "welcome"),
     (r"\bthank(\s+you|s)?\b", "thank_you"),
     (r"\bemails?\b|\bmessages?\b|\bmail\b|\breach\s+out\b|\bwrite\s+to\b|\bnotify\b", "custom"),
 ]
 
+# "analyse my CSV" with no email intent is a read-only analysis: the result is shown on screen as a CSV preview
+ANALYSIS_RE = r"\b(analy[sz]\w*|insights?|break\s?down|explore|statistics)\b"
+EMAIL_INTENT_RE = r"\b(e-?mails?|mail|send|notify|remind\w*|follow[\s-]?ups?|invit\w+|welcome|onboard\w*|thank\w*|chase|nudge|ping)\b"
+
 PURPOSE_DEFAULT_ENTITY = {
     "follow_up": "lead", "payment_reminder": "invoice", "interview_invite": "candidate",
-    "welcome": "customer", "thank_you": "customer", "custom": "contact", "report": "lead",
+    "welcome": "customer", "thank_you": "customer", "custom": "contact", "report": "lead", "analysis": "record",
 }
 
 ACTION_PATTERNS = [
@@ -160,7 +164,10 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
     # purpose
     purpose = None
     purpose_match = None
-    for pat, p in PURPOSES:
+    m = re.search(ANALYSIS_RE, t)
+    if m and not re.search(EMAIL_INTENT_RE, t):
+        purpose, purpose_match = "analysis", m
+    for pat, p in ([] if purpose else PURPOSES):
         m = re.search(pat, t)
         if m:
             purpose = p
@@ -171,7 +178,8 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
     entity_key = None
     filter_word = None
     ent_alt = "|".join(sorted((re.escape(k) for k in ENTITY_LEXICON), key=len, reverse=True))
-    m = re.search(rf"\b{FILTER_ADJ}\s+({ent_alt})(e?s)?\b", t)
+    # "a fresh leads list" describes the file, not who to target
+    m = re.search(rf"\b{FILTER_ADJ}\s+({ent_alt})(e?s)?\b(?!\s+(?:list|file|sheet|spreadsheet|tracker|export|workbook)\b)", t)
     if m:
         filter_word = m.group(1)
         entity_key = m.group(2)
@@ -181,10 +189,21 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
         if m:
             entity_key = m.group(3)
             _span(spans, m, "audience", "Who it targets", 0)
-        m2 = re.search(rf"\b(that are|which are|who are|marked( as)?|with status)\s+[\"']?{FILTER_ADJ}[\"']?", t)
+        m2 = re.search(rf"\b(that are|which are|who are|whose [a-z]+ (?:are|is)|marked( as)?|with status)\s+[\"']?{FILTER_ADJ}[\"']?", t)
         if m2:
             filter_word = m2.group(3)
             _span(spans, m2, "audience", "Who it targets")
+        else:
+            # "the hot ones", "pick out the new ones": the entity was named elsewhere
+            m3 = re.search(rf"\b{FILTER_ADJ}\s+ones\b", t)
+            if m3:
+                filter_word = m3.group(1)
+                _span(spans, m3, "audience", "Who it targets")
+    # a nudge/ping to sales contacts with no money involved is a follow-up, not a payment reminder
+    if purpose == "payment_reminder" and purpose_match and purpose_match.group(0) in ("nudge", "ping") \
+            and ENTITY_LEXICON.get(entity_key or "", ("", "", ""))[2] == "sales" \
+            and not re.search(r"\b(invoices?|payments?|overdue|unpaid|dues?|bills?|fees?|renew\w*)\b", t):
+        purpose = "follow_up"
     if purpose == "payment_reminder" and not filter_word and re.search(r"\boverdue|unpaid|late\b", t):
         filter_word = re.search(r"\b(overdue|unpaid|late)\b", t).group(1)
 
@@ -206,7 +225,7 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
             _span(spans, m, "action", "What it does")
     if purpose_match:
         _span(spans, purpose_match, "action", "What it does")
-    wants_send = "send" in actions or purpose in ("follow_up", "payment_reminder", "interview_invite", "welcome", "thank_you", "report")
+    wants_send = purpose != "analysis" and "send" in actions or purpose in ("follow_up", "payment_reminder", "interview_invite", "welcome", "thank_you", "report")
 
     # data source
     source = {"kind": None, "hint": None}
@@ -254,7 +273,7 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
         fixed_email = m.group(0)
         _span(spans, m, "output", "Who receives it")
     recipient_mode = "fixed" if purpose == "report" else "per_row"
-    m = re.search(r"\b(to|for|give|send|email|tell)\s+(my|our|the)\s+(finance team|sales team|manager|boss|team|head|director|founder|ceo)\b", t)
+    m = re.search(r"\b(to|for|give|send|email|tell)\s+(my|our|the)\s+((?:finance|sales|support|hr|ops|operations|marketing|accounts|leadership)\s+team|manager|boss|team|head|director|founder|ceo)\b", t)
     report_to_role = None
     if m:
         report_to_role = m.group(3)
@@ -277,7 +296,7 @@ def understand(text: str, user_name: str = "") -> dict[str, Any]:
 
     # follow-up sequence: "if they don't reply in 3 days, follow up again"
     sequence = None
-    m = re.search(r"\b(if|when)\s+[^.;]{0,40}?\b(no|not|don'?t|doesn'?t|do not|does not|haven'?t|hasn'?t|didn'?t|never)\b[^.;]{0,15}?\b(reply|replies|respond|response|answer|hear back)[^.;]{0,25}?\b(?:in|within|after|for|by)\s+(\d+|one|two|three|four|five|six|seven|a)\s+(days?|weeks?)", t)
+    m = re.search(r"\b(if|when)\s+[^.;]{0,40}?\b(no|not|don'?t|doesn'?t|do not|does not|haven'?t|hasn'?t|didn'?t|never)\b[^.;]{0,15}?\b(reply|replies|respond|response|answer|hear back|revert)[^.;]{0,25}?\b(?:in|within|after|for|by)\s+(\d+|one|two|three|four|five|six|seven|a)\s+(days?|weeks?)", t)
     if not m:
         m = re.search(r"\bfollow[\s-]?up\s+again\s+(?:after|in)\s+()()()(\d+|one|two|three|four|five|six|seven|a)\s+(days?|weeks?)", t)
     if m:

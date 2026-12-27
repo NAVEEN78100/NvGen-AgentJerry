@@ -44,6 +44,22 @@ def plan(req: dict[str, Any]) -> list[dict[str, Any]]:
             f"You asked for {req.get('filter_word')} {ent['plural']} only.",
             {k: v for k, v in f.items() if k != "label"} | {"label": f["label"]})
 
+    if req["pattern"] == "analysis":
+        an = req.get("analysis", {})
+        add("data.analyze", f"Analyse your {ent['plural']}",
+            "Build a breakdown and a column profile, shown as a CSV preview.",
+            "You asked for the file to be analysed, so the result is shown to you directly.",
+            {"group_by": an.get("group_by"), "sum": an.get("sum"), "name_column": roles.get("name"),
+             "company_column": roles.get("company")})
+        add("search.recommend", "Recommend related CSV files",
+            "Search your other uploaded files for ones that relate to this analysis.",
+            "Related files you uploaded earlier can give the analysis more context.",
+            {"file_id": req["source"]["file_id"], "search_prompt": an.get("search_prompt"),
+             "suggested_prompt": an.get("search_prompt")})
+        add("notify.summary", "Send you a summary", "Post what happened to your notifications.",
+            "So you always know what the agent did.", {})
+        return steps
+
     if req["pattern"] == "report":
         rep = req.get("report", {})
         add("data.summarize", f"Summarise your {ent['plural']}",

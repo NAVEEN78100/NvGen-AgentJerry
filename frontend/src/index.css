@@ -5,12 +5,92 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Colour tokens as RGB channels so Tailwind opacity modifiers work. Every text colour
+   meets WCAG AA (4.5:1) on its own tint, on surface and on paper, in both themes. */
+@layer base {
+  :root {
+    --paper: 243 244 247;
+    --surface: 255 255 255;
+    --ink: 26 28 43;
+    --ink-2: 74 80 101;
+    --ink-3: 95 101 121;
+    --line: 226 228 235;
+    --line-strong: 205 209 220;
+    --brand: 38 51 122;
+    --brand-hover: 28 39 95;
+    --brand-soft: 232 235 250;
+    --focus: 59 91 219;
+    --selection: 255 231 163;
+    --chart-1: 59 79 184;
+    --chart-2: 31 154 168;
+    --f-trigger: 145 100 8;
+    --f-triggerbg: 255 242 214;
+    --f-data: 36 106 186;
+    --f-databg: 226 238 253;
+    --f-audience: 111 77 226;
+    --f-audiencebg: 238 233 255;
+    --f-action: 20 121 86;
+    --f-actionbg: 221 244 234;
+    --f-approval: 195 46 72;
+    --f-approvalbg: 255 230 234;
+    --f-knowledge: 16 117 131;
+    --f-knowledgebg: 219 243 245;
+    --f-memory: 160 69 139;
+    --f-memorybg: 249 228 243;
+    --f-output: 167 82 36;
+    --f-outputbg: 252 233 220;
+  }
+  .dark {
+    --paper: 15 17 23;
+    --surface: 23 26 35;
+    --ink: 232 234 241;
+    --ink-2: 184 189 204;
+    --ink-3: 148 154 173;
+    --line: 42 47 61;
+    --line-strong: 58 64 82;
+    --brand: 79 95 214;
+    --brand-hover: 94 110 228;
+    --brand-soft: 31 37 70;
+    --focus: 130 150 255;
+    --selection: 90 74 18;
+    --chart-1: 124 140 240;
+    --chart-2: 60 192 207;
+    --f-trigger: 217 152 18;
+    --f-triggerbg: 55 42 16;
+    --f-data: 75 141 216;
+    --f-databg: 16 34 55;
+    --f-audience: 140 113 228;
+    --f-audiencebg: 25 16 55;
+    --f-action: 37 197 142;
+    --f-actionbg: 16 55 42;
+    --f-approval: 214 97 118;
+    --f-approvalbg: 55 16 23;
+    --f-knowledge: 30 183 204;
+    --f-knowledgebg: 16 51 55;
+    --f-memory: 190 111 172;
+    --f-memorybg: 50 22 43;
+    --f-output: 210 116 66;
+    --f-outputbg: 55 30 16;
+  }
+  .dark { color-scheme: dark; }
+}
+
+/* In dark mode one brand blue can't be both a button background under white text and
+   readable link text on a dark page, so brand-coloured text uses a lighter blue (8:1). */
+@layer utilities {
+  .dark .text-brand { color: rgb(157 170 255); }
+  /* "ink" turns light in dark mode, so text on an ink background turns dark (16:1) */
+  .dark .bg-ink.text-white { color: rgb(var(--paper)); }
+  /* solid field colours are lighter in dark mode, so their text turns dark too (5:1 or more) */
+  .dark :is(.bg-f-trigger, .bg-f-data, .bg-f-audience, .bg-f-action, .bg-f-approval, .bg-f-knowledge, .bg-f-memory, .bg-f-output, .on-fill).text-white { color: rgb(var(--paper)); }
+}
+
 @layer base {
   html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
   body { @apply bg-paper text-ink font-sans text-[14px] leading-[1.55]; font-feature-settings: 'tnum' 0; }
   h1, h2, h3 { @apply font-display text-ink; letter-spacing: -0.015em; }
-  ::selection { background: #FFE7A3; }
-  :focus-visible { outline: 2px solid #3B5BDB; outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: rgb(var(--selection)); }
+  :focus-visible { outline: 2px solid rgb(var(--focus)); outline-offset: 2px; border-radius: 6px; }
   .tabular { font-variant-numeric: tabular-nums; }
 }
 

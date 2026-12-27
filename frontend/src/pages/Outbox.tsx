@@ -75,7 +75,9 @@ export function Outbox() {
                 <h2 className="text-[17px] font-semibold flex-1 min-w-0">{cur.subject}</h2>
                 {cur.touch > 0 && (cur.reply_category
                   ? <CategoryChip category={cur.reply_category} label={LABEL[cur.reply_category] || 'Replied'} />
-                  : <button className="btn-secondary btn-sm" onClick={() => { setText(SAMPLES[0][1]); setSim(true) }}><MessageSquareReply className="h-4 w-4" />Simulate a reply</button>)}
+                  : cur.transport === 'sandbox'
+                    ? <button className="btn-secondary btn-sm" onClick={() => { setText(SAMPLES[0][1]); setSim(true) }}><MessageSquareReply className="h-4 w-4" />Simulate a reply</button>
+                    : <span className="text-xs text-ink-3">Replies arrive from your mailbox</span>)}
               </div>
               <div className="mt-1 text-[13px] text-ink-2">To <b className="text-ink font-semibold">{cur.to_name}</b> &lt;{cur.to}&gt; · {dateTime(cur.sent_at)}</div>
               <div className="mt-1.5 flex flex-wrap gap-2 text-xs">

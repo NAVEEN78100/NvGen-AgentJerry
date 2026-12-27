@@ -29,7 +29,7 @@ export function ValidationBadge({ validation }: { validation: Validation }) {
   const passed = validation.checks.filter(c => c.status === 'pass').length
   return (
     <span className={clsx('inline-flex items-center gap-1 h-6 px-2 rounded-full text-xs font-semibold',
-      validation.status === 'pass' ? 'bg-f-actionbg text-f-action' : validation.status === 'warn' ? 'bg-f-triggerbg text-[#8A5D00]' : 'bg-f-approvalbg text-f-approval')}>
+      validation.status === 'pass' ? 'bg-f-actionbg text-f-action' : validation.status === 'warn' ? 'bg-f-triggerbg text-f-trigger' : 'bg-f-approvalbg text-f-approval')}>
       {validation.status === 'fail' ? <X className="h-3 w-3" /> : <Check className="h-3 w-3" />}
       {passed}/{validation.checks.length} checks passed
     </span>

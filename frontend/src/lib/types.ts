@@ -47,8 +47,16 @@ export interface Agent extends AgentBrief {
   prompt: string; requirement: Record<string, any> | null; questions: Question[]
   fields: { field: FieldKey; label: string; value: string | null }[]
   conversation: ConvMessage[]; workflow: Workflow | null; tested_version: number | null
-  can_deploy: boolean; can_run_live: boolean; knowledge_ids: string[]
+  can_deploy: boolean; can_run_live: boolean; knowledge_ids: string[]; search_prompt?: SearchPrompt | null
 }
+
+export interface ResultTable { title: string; columns: string[]; rows: Record<string, string>[]; total_rows: number }
+export interface RelatedFile {
+  id: string; name: string; kind: string; row_count: number; column_count: number; version: number; score: number
+  reasons: string[]; columns: string[]; sample: Record<string, string>[]
+}
+export interface Recommendations { prompt: string; suggested_prompt: string; edited: boolean; results: RelatedFile[]; scanned: number }
+export interface SearchPrompt { suggested: string; current: string; edited: boolean }
 
 export interface Draft {
   key: string; to: string; to_name: string; subject: string; body: string; row: Record<string, string>

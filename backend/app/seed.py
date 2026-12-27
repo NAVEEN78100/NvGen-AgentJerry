@@ -21,7 +21,9 @@ from .tools.spreadsheet import read_table
 
 log = logging.getLogger("agentjerry.seed")
 
-DEMO_EMAIL = "priya@brightpath.example"
+DEMO_EMAIL = "naveen@brightpath.example"
+LEGACY_DEMO_EMAIL = "priya@brightpath.example"  # demo admin before the rename
+LEGACY_NAMES = ("Priya Raman", "Priya")
 DEMO_PASSWORD = "demo1234"
 
 
@@ -104,31 +106,50 @@ def _add_knowledge(db, org_id: str, path: Path, title: str) -> None:
     ingest(db, k, dest)
 
 
+def rename_legacy_demo_admin() -> None:
+    """Databases created before the rename keep working: the old demo admin
+    becomes Naveen, with the new sign-in email and the same password."""
+    from .models import AuditEvent, Notification, Suppression
+    with session_scope() as db:
+        old = db.scalars(select(User).where(User.email == LEGACY_DEMO_EMAIL)).first()
+        if old and not db.scalars(select(User).where(User.email == DEMO_EMAIL)).first():
+            old.email, old.name = DEMO_EMAIL, "Naveen"
+        # history written under the old name shows the new one too
+        for e in db.scalars(select(AuditEvent).where(AuditEvent.actor.in_(LEGACY_NAMES))):
+            e.actor = "Naveen"
+        for s in db.scalars(select(Suppression).where(Suppression.created_by.in_(LEGACY_NAMES))):
+            s.created_by = "Naveen"
+        for n in db.scalars(select(Notification).where(Notification.title.contains("Priya Raman")
+                                                       | Notification.body.contains("Priya Raman"))):
+            n.title, n.body = n.title.replace("Priya Raman", "Naveen"), n.body.replace("Priya Raman", "Naveen")
+
+
 def seed(with_history: bool = True) -> None:
+    rename_legacy_demo_admin()
     with session_scope() as db:
         if db.scalars(select(Organization)).first():
             return
-        org = Organization(name="Brightpath Software", plan="team",
+        org = Organization(name="Brightpath Software", plan="business",  # demos never hit a limit
                            settings={"policy": {"require_approval_external": True, "require_approval_internal": False,
                                                 "max_emails_per_run": 50}})
         db.add(org)
         db.flush()
-        priya = User(org_id=org.id, name="Priya Raman", email=DEMO_EMAIL, title="Sales Lead", role="admin",
+        naveen = User(org_id=org.id, name="Naveen", email=DEMO_EMAIL, title="Sales Lead", role="admin",
                      password_hash=hash_password(DEMO_PASSWORD))
         arun = User(org_id=org.id, name="Arun Prakash", email="arun@brightpath.example", title="Finance Executive",
                     role="member", password_hash=hash_password(DEMO_PASSWORD))
-        db.add_all([priya, arun])
+        db.add_all([naveen, arun])
         db.flush()
 
         s = config.SAMPLES_DIR
-        _add_file(db, org.id, priya.id, s / "sales_leads.csv", "sales_leads.csv")
-        _add_file(db, org.id, priya.id, s / "candidates.csv", "candidates.csv")
+        _add_file(db, org.id, naveen.id, s / "sales_leads.csv", "sales_leads.csv")
+        _add_file(db, org.id, naveen.id, s / "candidates.csv", "candidates.csv")
         inv = config.UPLOAD_DIR / "seed_invoices.csv"
         _make_invoices(inv)
         _add_file(db, org.id, arun.id, inv, "invoices.csv")
         pipe = config.UPLOAD_DIR / "seed_sales_pipeline_q3.xlsx"
         _make_pipeline(pipe)
-        _add_file(db, org.id, priya.id, pipe, "sales_pipeline_q3.xlsx")
+        _add_file(db, org.id, naveen.id, pipe, "sales_pipeline_q3.xlsx")
 
         pdf = config.UPLOAD_DIR / "Brightpath product brief.pdf"
         _make_pdf(s / "Brightpath product brief.md", pdf)
@@ -137,7 +158,7 @@ def seed(with_history: bool = True) -> None:
         _add_knowledge(db, org.id, s / "Hiring process.md", "Hiring process")
         from .models import Suppression
         db.add(Suppression(org_id=org.id, email="lakshmi@homeneeds.example", reason="Asked on a call not to receive emails",
-                           source="manual", created_by="Priya Raman"))
+                           source="manual", created_by="Naveen"))
         arun_id = arun.id
 
     if with_history:
@@ -155,8 +176,8 @@ def _seed_history(user_id: str) -> None:
             user = db.get(User, user_id)
             a = service.start(db, user, "Every weekday at 10am, check the invoices sheet for overdue invoices and send a "
                                         "polite payment reminder to each client after I approve.")
-            priya = db.scalars(select(User).where(User.email == DEMO_EMAIL)).first()
-            a.approver_id = priya.id if priya else None  # Arun builds it, his manager Priya approves
+            naveen = db.scalars(select(User).where(User.email == DEMO_EMAIL)).first()
+            a.approver_id = naveen.id if naveen else None  # Arun builds it, his manager Naveen approves
             agent_id = a.id
         with session_scope() as db:
             a = db.get(Agent, agent_id)
@@ -177,12 +198,25 @@ def _seed_history(user_id: str) -> None:
 
 
 def reset_demo() -> None:
+    """Wipe and re-seed the demo workspace. Saved email delivery settings are
+    kept, so a reset before a demo doesn't lose the mailbox setup."""
     from .runtime import scheduler
     scheduler.shutdown()
-    Base.metadata.drop_all(engine)
+    with session_scope() as db:
+        org = db.scalars(select(Organization).order_by(Organization.created_at)).first()
+        smtp = dict((org.settings or {}).get("smtp") or {}) if org else {}
+    # empty every table in one transaction instead of dropping them: the tables never
+    # disappear, so browser tabs still open on the app keep working during a reset
+    with engine.begin() as conn:
+        for table in reversed(Base.metadata.sorted_tables):
+            conn.execute(table.delete())
     for p in config.UPLOAD_DIR.glob("*"):
-        p.unlink(missing_ok=True)
-    Base.metadata.create_all(engine)
+        if p.is_file():
+            p.unlink(missing_ok=True)
     seed()
+    if smtp:
+        with session_scope() as db:
+            org = db.scalars(select(Organization).order_by(Organization.created_at)).first()
+            org.settings = {**(org.settings or {}), "smtp": smtp}
     if config.SCHEDULER_ENABLED:
         scheduler.start()

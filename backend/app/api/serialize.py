@@ -18,7 +18,8 @@ def iso(dt) -> str | None:
 
 
 def user_out(u: User) -> dict[str, Any]:
-    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "title": u.title}
+    return {"id": u.id, "name": u.name, "email": u.email, "role": u.role, "title": u.title,
+            "active": u.active is not False, "invited": not u.password_hash}
 
 
 def agent_brief(a: Agent, stats: dict | None = None) -> dict[str, Any]:
@@ -55,8 +56,20 @@ def agent_full(a: Agent, w: Workflow | None, stats: dict | None = None) -> dict[
         "can_deploy": bool(w and a.last_test_passed_version == w.version and a.status in ("tested", "paused")),
         "can_run_live": bool(w and a.last_test_passed_version == w.version),
         "knowledge_ids": a.knowledge_ids,
+        "search_prompt": search_prompt_out(a),
     })
     return out
+
+
+def search_prompt_out(a: Agent) -> dict[str, Any] | None:
+    """The related-files search prompt of an analysis agent: what Jerry suggested and what the user saved."""
+    st = a.requirement or {}
+    spec = st.get("spec") or {}
+    if spec.get("pattern") != "analysis":
+        return None
+    suggested = (spec.get("analysis") or {}).get("search_prompt") or ""
+    saved = (st.get("search_prompt") or "").strip()
+    return {"suggested": suggested, "current": saved or suggested, "edited": bool(saved and saved != suggested)}
 
 
 def log_out(l: ExecutionLog) -> dict[str, Any]:

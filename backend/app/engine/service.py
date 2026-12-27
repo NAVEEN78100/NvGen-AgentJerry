@@ -28,6 +28,18 @@ def default_policy(org: Organization) -> dict[str, Any]:
     return p
 
 
+DEFAULT_WORKSPACE = {"minutes_per_email": None, "meeting_times": ["11:00", "15:00"], "meeting_minutes": 20,
+                     "audit_retention_days": 365}
+
+
+def workspace_prefs(org: Organization | None) -> dict[str, Any]:
+    """Workspace-level preferences an admin can change in Settings."""
+    from .. import config
+    w = {**DEFAULT_WORKSPACE, "minutes_per_email": config.MINUTES_SAVED_PER_ITEM}
+    w.update({k: v for k, v in ((org.settings or {}).get("workspace") or {}).items() if v is not None} if org else {})
+    return w
+
+
 def build_context(db: Session, user: User) -> Context:
     org = db.get(Organization, user.org_id)
     files = db.scalars(select(DataFile).where(DataFile.org_id == user.org_id).order_by(DataFile.created_at.desc())).all()
@@ -49,7 +61,8 @@ def build_context(db: Session, user: User) -> Context:
 def _parse(text: str, user_name: str) -> tuple[dict[str, Any], str]:
     parsed = understand(text, user_name)
     engine = "offline"
-    if llm.enabled():
+    # Claude reads every sentence; Gemini (free tier) only the ones the rules couldn't understand
+    if llm.full() or (llm.enabled() and not parsed.get("understood")):
         try:
             out = llm.understand(text)
             # LLM fields override; offline spans are kept for the annotation UI
@@ -65,7 +78,8 @@ def _parse(text: str, user_name: str) -> tuple[dict[str, Any], str]:
             if out.get("source_hint"):
                 parsed["source"] = {"kind": "spreadsheet", "hint": out["source_hint"]}
             parsed["instructions"] = out.get("instructions") or ""
-            engine = "claude"
+            parsed["understood"] = parsed.get("purpose") is not None
+            engine = "claude" if llm.provider() == "anthropic" else "gemini"
         except llm.LLMUnavailable:
             engine = "offline"
     return parsed, engine
@@ -105,7 +119,8 @@ def _summary_fields(req: dict[str, Any]) -> list[dict[str, Any]]:
     fields = []
     if req.get("purpose"):
         fields.append({"field": "action", "label": "What it does",
-                       "value": f"Drafts {req['message']['noun']}" if req["pattern"] == "outreach" else "Emails a summary report"})
+                       "value": "Analyses the data and shows the result as a CSV preview" if req["pattern"] == "analysis" else
+                       f"Drafts {req['message']['noun']}" if req["pattern"] == "outreach" else "Emails a summary report"})
     fields.append({"field": "trigger", "label": "When it runs", "value": trigger_label(req.get("trigger")) if req.get("trigger") else None})
     fields.append({"field": "data", "label": "Where the data is",
                    "value": req["source"].get("file_name") or (req["source"].get("hint") and f"“{req['source']['hint']}” — file not chosen yet")})
@@ -119,12 +134,15 @@ def _summary_fields(req: dict[str, Any]) -> list[dict[str, Any]]:
         if (req.get("writeback") or {}).get("enabled"):
             wb = req["writeback"]
             fields.append({"field": "data", "label": "Updates the sheet", "value": f"Sets {wb['column']} to “{wb['value']}” and records the date"})
+    elif req["pattern"] == "analysis":
+        fields.append({"field": "knowledge", "label": "Related files", "value": "Recommends CSV files you uploaded earlier (search prompt is editable)"})
     else:
         fields.append({"field": "output", "label": "Who receives it", "value": req["recipient"].get("email")})
     if req["knowledge"]["enabled"]:
         fields.append({"field": "knowledge", "label": "Knowledge it uses", "value": ", ".join(req["knowledge"]["titles"])})
     fields.append({"field": "approval", "label": "Safety check",
-                   "value": "Waits for your approval before sending" if req["approval"]["required"] else "Sends without approval"})
+                   "value": "Read-only — nothing is ever sent" if req["pattern"] == "analysis" else
+                   "Waits for your approval before sending" if req["approval"]["required"] else "Sends without approval"})
     return fields
 
 
@@ -147,6 +165,8 @@ def evaluate(db: Session, agent: Agent, user: User) -> dict[str, Any]:
 
 
 def start(db: Session, user: User, prompt: str) -> Agent:
+    from ..plans import check_new_agent
+    check_new_agent(db, db.get(Organization, user.org_id))
     parsed, engine = _parse(prompt, user.name)
     agent = Agent(org_id=user.org_id, user_id=user.id, prompt=prompt, engine=engine, status="draft",
                   requirement={"parsed": parsed, "answers": {}})

@@ -2,7 +2,7 @@ import { Background, Handle, Position, ReactFlow, type Edge, type Node, type Nod
 import '@xyflow/react/dist/style.css'
 import clsx from 'clsx'
 import {
-  BarChart3, Bell, BookOpen, Bookmark, Check, FileCheck2, FileSpreadsheet, FileText, Filter, History, Hourglass, Lock, UserX,
+  BarChart3, Bell, BookOpen, Sparkles, Table2, Bookmark, Check, FileCheck2, FileSpreadsheet, FileText, Filter, History, Hourglass, Lock, UserX,
   PenLine, Send, ShieldCheck, UserCheck, X,
 } from 'lucide-react'
 import { memo, useMemo } from 'react'
@@ -15,6 +15,7 @@ export const TOOL_ICON: Record<string, typeof Send> = {
   'knowledge.retrieve': BookOpen, 'ai.draft': PenLine, 'data.summarize': BarChart3, 'ai.draft_report': FileText,
   'safety.check': ShieldCheck, 'approval.request': UserCheck, 'email.send': Send, 'memory.record': Bookmark,
   'notify.summary': Bell, 'compliance.suppress': UserX, 'spreadsheet.update': FileCheck2,
+  'data.analyze': Table2, 'search.recommend': Sparkles,
 }
 
 type NodeData = { step: Step; index: number; status?: string; selected?: boolean; message?: string }
@@ -83,7 +84,7 @@ export function WorkflowGraph({ steps, statuses, messages, selected, onSelect, h
         minZoom={0.4} maxZoom={1.4} nodesConnectable={false} elementsSelectable={false}
         panOnScroll={false} zoomOnScroll={false} zoomOnPinch={false} panOnDrag={false} preventScrolling={false} zoomOnDoubleClick={false}
         onNodeClick={(_, n) => onSelect?.(n.id)} proOptions={{ hideAttribution: true }}>
-        <Background gap={20} size={1} color="#DADDE5" />
+        <Background gap={20} size={1} color="rgb(var(--line-strong))" />
       </ReactFlow>
     </div>
   )

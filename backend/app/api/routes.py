@@ -1,13 +1,15 @@
 """REST API. Every route is scoped to the caller's organization."""
 from __future__ import annotations
 
+import os
 import re
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Request, UploadFile
+from fastapi import Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
@@ -20,7 +22,9 @@ from ..models import (Agent, Approval, AuditEvent, DataFile, Execution, Executio
                       Metric, Notification, Organization, OutboxMessage, User, Workflow, uid)
 from ..runtime import executor, scheduler
 from ..runtime.knowledge import BM25Retriever, ingest
-from ..security import audit, create_token, current_user, require_admin, verify_password
+from ..security import (audit, clear_login_failures, create_token, current_user, login_lockout_minutes,
+                        record_login_failure, require_admin, start_session, verify_password)
+from ..secret_box import encrypt
 from ..tools.registry import catalog
 from ..tools.spreadsheet import SpreadsheetError, read_table
 from . import serialize as S
@@ -52,14 +56,24 @@ class LoginIn(BaseModel):
 
 
 @router.post("/auth/login")
-def login(body: LoginIn, db: Session = Depends(get_db)):
-    u = db.scalars(select(User).where(func.lower(User.email) == body.email.strip().lower())).first()
+def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
+    email = body.email.strip().lower()
+    ip = request.client.host if request.client else "unknown"
+    wait = login_lockout_minutes(email, ip)
+    if wait:
+        raise HTTPException(429, f"Too many failed sign-in attempts. Try again in {wait} minute{'s' if wait != 1 else ''}.")
+    u = db.scalars(select(User).where(func.lower(User.email) == email)).first()
     if not u or not verify_password(body.password, u.password_hash):
+        record_login_failure(email, ip)
         raise HTTPException(401, "That email and password don’t match an account.")
+    clear_login_failures(email)
+    if u.active is False:
+        raise HTTPException(403, "This account was deactivated. Ask a workspace admin to turn it back on.")
     org = db.get(Organization, u.org_id)
+    token = start_session(db, u, request, response)
     audit(db, u.org_id, u.name, "auth.login", "user", u.id, "Signed in")
     db.commit()
-    return {"token": create_token(u), "user": S.user_out(u), "org": {"id": org.id, "name": org.name}}
+    return {"token": token, "user": S.user_out(u), "org": {"id": org.id, "name": org.name}}
 
 
 @router.get("/auth/me")
@@ -72,6 +86,7 @@ def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
 @router.get("/dashboard")
 def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db)):
     org_id = user.org_id
+    mins = float(service.workspace_prefs(db.get(Organization, org_id))["minutes_per_email"])
     agents = db.scalars(select(Agent).where(Agent.org_id == org_id)).all()
     by_status: dict[str, int] = {}
     for a in agents:
@@ -97,8 +112,8 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
             "agents_live": by_status.get("deployed", 0), "agents_total": len(agents),
             "runs_7d": sum(1 for r in runs_7d if r.mode == "live"), "tests_7d": sum(1 for r in runs_7d if r.mode == "test"),
             "emails_sent": sent_total, "pending_approvals": len(pending),
-            "hours_saved": round(float(processed) * config.MINUTES_SAVED_PER_ITEM / 60, 1),
-            "minutes_per_item": config.MINUTES_SAVED_PER_ITEM,
+            "hours_saved": round(float(processed) * mins / 60, 1),
+            "minutes_per_item": mins,
         },
         "by_status": by_status,
         "days": days,
@@ -154,6 +169,8 @@ TEMPLATES = [
      "prompt": "Find shortlisted candidates in the candidates spreadsheet and draft formal interview invitations for me to review before sending."},
     {"id": "report", "department": "sales", "title": "Weekly pipeline report",
      "prompt": "Every Friday at 5pm, summarize the sales pipeline and email it to my manager."},
+    {"id": "analysis", "department": "sales", "title": "Analyse a CSV and find related files",
+     "prompt": "Analyse my sales leads CSV and show me the results, then recommend related files."},
     {"id": "event", "department": "hr", "title": "Runs when a file is updated",
      "prompt": "Whenever the candidates spreadsheet is updated, draft interview invitations for shortlisted candidates for me to review."},
 ]
@@ -305,6 +322,82 @@ def agent_runs(agent_id: str, user: User = Depends(current_user), db: Session = 
     return [S.execution_out(r, a.name) for r in rows]
 
 
+# ------------------------------------------------------------------ analysis: related files + result download
+class PromptEdit(BaseModel):
+    prompt: str = Field(min_length=3, max_length=2000)
+
+
+def _analysis_agent(db: Session, user: User, agent_id: str) -> Agent:
+    a = _agent(db, user, agent_id)
+    if ((a.requirement or {}).get("spec") or {}).get("pattern") != "analysis":
+        raise HTTPException(409, "Only analysis agents have a related-files search.")
+    return a
+
+
+def _clean_search_prompt(text: str) -> str:
+    from ..runtime import recommend
+    p = recommend.clean_prompt(text)
+    if len(p) < 3:
+        raise HTTPException(422, "Write a few words about what you’re looking for.")
+    return p
+
+
+@router.post("/agents/{agent_id}/recommend")
+def agent_recommend(agent_id: str, body: PromptEdit, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Search the related files with a prompt the user typed. Nothing is saved."""
+    from ..runtime import recommend
+    a = _analysis_agent(db, user, agent_id)
+    prompt = _clean_search_prompt(body.prompt)
+    fid = (((a.requirement or {}).get("spec") or {}).get("source") or {}).get("file_id")
+    return recommend.search(db, user.org_id, fid, prompt)
+
+
+@router.put("/agents/{agent_id}/search-prompt")
+def agent_search_prompt_save(agent_id: str, body: PromptEdit, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Keep the edited prompt: every later run of this agent searches with it."""
+    a = _analysis_agent(db, user, agent_id)
+    prompt = _clean_search_prompt(body.prompt)
+    a.requirement = {**(a.requirement or {}), "search_prompt": prompt}
+    audit(db, user.org_id, user.name, "agent.search_prompt", "agent", a.id, f"Edited the search prompt of “{a.name}”")
+    db.commit()
+    return S.search_prompt_out(a)
+
+
+@router.delete("/agents/{agent_id}/search-prompt")
+def agent_search_prompt_reset(agent_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    a = _analysis_agent(db, user, agent_id)
+    st = dict(a.requirement or {})
+    st.pop("search_prompt", None)
+    a.requirement = st
+    audit(db, user.org_id, user.name, "agent.search_prompt", "agent", a.id, f"Reset the search prompt of “{a.name}”")
+    db.commit()
+    return S.search_prompt_out(a)
+
+
+@router.get("/runs/{run_id}/tables/{index}/download")
+def run_table_download(run_id: str, index: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """One analysis result table as a CSV file."""
+    import csv
+    import io
+    from ..runtime.files import safe_cell
+    ex = db.get(Execution, run_id)
+    if not ex or ex.org_id != user.org_id:
+        raise HTTPException(404, "Run not found.")
+    log = db.scalars(select(ExecutionLog).where(ExecutionLog.execution_id == ex.id, ExecutionLog.tool == "data.analyze")).first()
+    tables = ((log.output if log else None) or {}).get("tables") or []
+    if index < 0 or index >= len(tables) or log.status != "passed":
+        raise HTTPException(404, "That result isn’t available.")
+    t = tables[index]
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow([safe_cell(c) for c in t["columns"]])
+    for r in t["rows"]:
+        w.writerow([safe_cell(r.get(c, "")) for c in t["columns"]])
+    name = re.sub(r"[^A-Za-z0-9]+", "-", t["title"]).strip("-").lower() or "result"
+    return Response(content="\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
+
+
 @router.get("/agents/{agent_id}/memory")
 def agent_memory(agent_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = _agent(db, user, agent_id)
@@ -355,10 +448,52 @@ def run_get(run_id: str, user: User = Depends(current_user), db: Session = Depen
     ex = db.get(Execution, run_id)
     if not ex or ex.org_id != user.org_id:
         raise HTTPException(404, "Run not found.")
-    logs = db.scalars(select(ExecutionLog).where(ExecutionLog.execution_id == ex.id)).all()
+    logs = db.scalars(select(ExecutionLog).where(ExecutionLog.execution_id == ex.id).order_by(ExecutionLog.step_index)).all()
     ap = db.scalars(select(Approval).where(Approval.execution_id == ex.id)).first()
     a = db.get(Agent, ex.agent_id)
     return S.execution_out(ex, a.name if a else None, logs, ap.id if ap else None)
+
+
+STREAM_END = ("completed", "failed", "cancelled", "awaiting_approval")
+
+
+@router.get("/runs/{run_id}/events")
+def run_events(run_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Live progress as server-sent events: one event each time the run changes, ending when
+    it finishes or waits for approval. The run screen falls back to polling if this drops."""
+    import json
+    import time as _time
+    from fastapi.responses import StreamingResponse
+    from ..db import SessionLocal
+    ex = db.get(Execution, run_id)
+    if not ex or ex.org_id != user.org_id:
+        raise HTTPException(404, "Run not found.")
+    user_id = user.id
+
+    def stream():
+        last, last_sent, started = None, _time.monotonic(), _time.monotonic()
+        while _time.monotonic() - started < 15 * 60:
+            with SessionLocal() as s:
+                viewer = s.get(User, user_id)
+                try:
+                    snap = run_get(run_id, viewer, s) if viewer else None
+                except HTTPException:
+                    snap = None
+            if snap is None:  # the run (or the viewer) was removed, e.g. by a workspace reset: just end
+                return
+            body = json.dumps(snap, default=str)
+            if body != last:
+                last, last_sent = body, _time.monotonic()
+                yield f"data: {body}\n\n"
+                if snap["status"] in STREAM_END:
+                    return
+            elif _time.monotonic() - last_sent > 15:
+                last_sent = _time.monotonic()
+                yield ": still running\n\n"  # keeps proxies from closing a quiet stream
+            _time.sleep(0.3)
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.post("/runs/{run_id}/cancel")
@@ -423,6 +558,9 @@ class DecideIn(BaseModel):
 
 @router.post("/approvals/{approval_id}/decide")
 def approval_decide(approval_id: str, body: DecideIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ap = db.get(Approval, approval_id)
+    if ap is None or ap.org_id != user.org_id:
+        raise HTTPException(404, "Approval not found.")
     try:
         executor.decide(approval_id, user, [d.model_dump() for d in body.decisions], user.org_id)
     except executor.RunError as exc:
@@ -451,7 +589,40 @@ def _save_upload(up: UploadFile, allowed: tuple[str, ...]) -> tuple[Path, str, s
                 dest.unlink(missing_ok=True)
                 raise HTTPException(413, "Files must be under 15 MB.")
             fh.write(chunk)
+    problem = _content_problem(dest, ext)
+    if problem:
+        dest.unlink(missing_ok=True)
+        raise HTTPException(415, problem)
     return dest, name, ext
+
+
+def _content_problem(path: Path, ext: str) -> str | None:
+    """Check the bytes match the extension, so a renamed file can't slip through."""
+    import zipfile
+    head = path.read_bytes()[:4096]
+    if ext in ("xlsx", "docx"):
+        if not head.startswith(b"PK\x03\x04"):
+            return f"That file isn’t a real .{ext} file. Save it again from Excel or Word and upload it."
+        try:
+            with zipfile.ZipFile(path) as z:
+                if any(n.lower().endswith("vbaproject.bin") for n in z.namelist()):
+                    return "Files with macros aren’t accepted. Save it as a plain .xlsx without macros."
+        except zipfile.BadZipFile:
+            return f"That .{ext} file is damaged. Save it again and upload it."
+    elif ext == "pdf":
+        if not head.lstrip().startswith(b"%PDF"):
+            return "That file isn’t a real PDF. Export it as PDF again and upload it."
+    elif ext in ("csv", "txt", "md"):
+        if b"\x00" in head:
+            return f"That doesn’t look like a text .{ext} file. Export it again as plain text."
+    return None
+
+
+def _check_table_size(cols: list[str], rows: list[dict]) -> None:
+    if len(cols) > config.MAX_UPLOAD_COLUMNS:
+        raise HTTPException(422, f"That sheet has {len(cols)} columns. The limit is {config.MAX_UPLOAD_COLUMNS}; remove unused columns and upload it again.")
+    if len(rows) > config.MAX_UPLOAD_ROWS:
+        raise HTTPException(422, f"That sheet has {len(rows):,} rows. The limit is {config.MAX_UPLOAD_ROWS:,}; split it into smaller files.")
 
 
 @router.get("/files")
@@ -470,9 +641,13 @@ def files_upload(file: UploadFile = File(...), user: User = Depends(current_user
     dest, name, ext = _save_upload(file, ("csv", "xlsx"))
     try:
         cols, rows = read_table(dest, ext)
+        _check_table_size(cols, rows)
     except SpreadsheetError as exc:
         dest.unlink(missing_ok=True)
         raise HTTPException(422, str(exc))
+    except HTTPException:
+        dest.unlink(missing_ok=True)
+        raise
     f = DataFile(org_id=user.org_id, uploaded_by=user.id, name=name, kind=ext, path=str(dest), columns=cols, row_count=len(rows))
     db.add(f)
     db.flush()
@@ -517,7 +692,7 @@ def knowledge_list(user: User = Depends(current_user), db: Session = Depends(get
 
 @router.post("/knowledge")
 def knowledge_upload(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    dest, name, ext = _save_upload(file, ("pdf", "txt", "md"))
+    dest, name, ext = _save_upload(file, ("pdf", "docx", "txt", "md"))
     title = re.sub(r"[_-]+", " ", name.rsplit(".", 1)[0]).strip().capitalize()
     k = KnowledgeSource(org_id=user.org_id, file_name=name, source_type=ext, title=title, status="processing")
     db.add(k)
@@ -582,6 +757,24 @@ def activity(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return [_event(e) for e in rows]
 
 
+@router.get("/activity/export")
+def activity_export(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """The whole activity log as a CSV file (admins only)."""
+    import csv
+    import io
+    from ..runtime.files import safe_cell
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["When (UTC)", "Who", "Action", "Item", "Item id", "Detail"])
+    for e in db.scalars(select(AuditEvent).where(AuditEvent.org_id == user.org_id).order_by(AuditEvent.created_at)):
+        w.writerow([safe_cell(x) for x in (S.iso(e.created_at), e.actor, e.action, e.entity_type, e.entity_id, e.detail)])
+    audit(db, user.org_id, user.name, "activity.exported", "organization", user.org_id, "Downloaded the activity log")
+    db.commit()
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    return Response(content="﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="activity-log-{stamp}.csv"'})
+
+
 @router.get("/notifications")
 def notifications(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(Notification).where(Notification.org_id == user.org_id,
@@ -612,7 +805,15 @@ def settings_get(user: User = Depends(current_user), db: Session = Depends(get_d
         import secrets
         org.settings = {**(org.settings or {}), "inbound_key": secrets.token_urlsafe(18)}
         db.commit()
-    return {"org": {"id": org.id, "name": org.name}, "policy": service.default_policy(org), "smtp": smtp,
+    sync = (org.settings or {}).get("inbox_sync") or {}
+    inbox = {"last_synced_at": sync.get("last_synced_at"), "last_error": sync.get("last_error"),
+             "last_counts": sync.get("last_counts") or {}}
+    prefs = service.workspace_prefs(org)
+    workspace = {"name": org.name, "minutes_per_email": prefs["minutes_per_email"],
+                 "meeting_times": prefs["meeting_times"], "meeting_minutes": prefs["meeting_minutes"],
+                 "audit_retention_days": prefs["audit_retention_days"]}
+    return {"org": {"id": org.id, "name": org.name}, "policy": service.default_policy(org), "smtp": smtp, "inbox": inbox,
+            "workspace": workspace,
             "inbound_key": org.settings.get("inbound_key") if user.role == "admin" else None,
             "engine": llm.status(), "tools": catalog(), "is_admin": user.role == "admin"}
 
@@ -632,11 +833,21 @@ class SmtpIn(BaseModel):
     password: str | None = None
     from_email: str = ""
     from_name: str = ""
+    read_replies: bool = False
+
+
+class WorkspaceIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    minutes_per_email: float | None = Field(default=None, ge=0, le=240)
+    meeting_times: list[str] | None = Field(default=None, max_length=4)
+    meeting_minutes: int | None = Field(default=None, ge=5, le=180)
+    audit_retention_days: int | None = Field(default=None, ge=30, le=3650)
 
 
 class SettingsIn(BaseModel):
     policy: PolicyIn | None = None
     smtp: SmtpIn | None = None
+    workspace: WorkspaceIn | None = None
 
 
 @router.patch("/settings")
@@ -653,12 +864,129 @@ def settings_patch(body: SettingsIn, user: User = Depends(require_admin), db: Se
         new = body.smtp.model_dump()
         if not new.get("password") or new["password"] == "••••••••":
             new["password"] = old.get("password", "")
+        new["password"] = encrypt(new["password"])
+        if new.get("enabled"):
+            from ..plans import check_real_email
+            check_real_email(org)
+        if (old.get("username") or "").lower() != (new.get("username") or "").lower():
+            st.pop("inbox_sync", None)  # a different mailbox starts its own reading position
         st["smtp"] = new
         audit(db, org.id, user.name, "settings.email", "organization", org.id,
-              "Enabled SMTP delivery" if new["enabled"] else "Using sandbox outbox")
+              ("Enabled SMTP delivery" if new["enabled"] else "Using sandbox outbox")
+              + (" · reading replies from the mailbox" if new.get("read_replies") else ""))
+    if body.workspace:
+        w = body.workspace.model_dump(exclude_none=True)
+        if "meeting_times" in w:
+            bad = [t for t in w["meeting_times"] if not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", t.strip())]
+            if bad or not w["meeting_times"]:
+                raise HTTPException(422, "Enter call times like 11:00 or 15:30.")
+            w["meeting_times"] = [t.strip().zfill(5) for t in w["meeting_times"]]
+        if "name" in w:
+            org.name = w.pop("name").strip()
+        st["workspace"] = {**(st.get("workspace") or {}), **w}
+        audit(db, org.id, user.name, "settings.workspace", "organization", org.id, "Updated workspace preferences")
     org.settings = st
     db.commit()
     return settings_get(user, db)
+
+
+@router.get("/public/config")
+def public_config(db: Session = Depends(get_db)):
+    """What the sign-in page may show before anyone signs in. Demo accounts are
+    listed only while the demo workspace is enabled, and never in production."""
+    orgs = db.scalars(select(Organization).order_by(Organization.created_at)).all()
+    out: dict[str, Any] = {"workspace": orgs[0].name if len(orgs) == 1 else None, "demo_accounts": [],
+                           "needs_setup": not orgs}
+    if config.SEED_DEMO and not config.IS_PRODUCTION:
+        from ..seed import DEMO_PASSWORD
+        demo = [u for u in db.scalars(select(User).where(User.email.like("%@brightpath.example")).order_by(User.created_at))
+                if u.active is not False and u.password_hash and verify_password(DEMO_PASSWORD, u.password_hash)]
+        out["demo_accounts"] = [{"email": u.email, "label": f"{u.title or u.role}{', admin' if u.role == 'admin' else ''}"} for u in demo]
+        out["demo_password"] = DEMO_PASSWORD if demo else None
+    return out
+
+
+@router.post("/settings/test-email")
+def settings_test_email(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Send one real email to the signed-in admin through the configured SMTP server."""
+    from ..tools.email_transport import DeliveryError, deliver, smtp_config
+    org = db.get(Organization, user.org_id)
+    if not smtp_config(org.settings or {}):
+        raise HTTPException(409, "Turn on SMTP and save a host and from address first.")
+    try:
+        deliver(org.settings or {}, user.email, user.name, "NvGen-AgentJerry test email",
+                f"Hi {user.name.split()[0]},\n\nThis is a test from NvGen-AgentJerry. If you can read it, "
+                "email delivery for your workspace is working.\n\nAgentJerry")
+    except DeliveryError as exc:
+        raise HTTPException(502, f"The mail server refused the test email: {exc}")
+    audit(db, org.id, user.name, "settings.test_email", "organization", org.id, f"Sent a test email to {user.email}")
+    db.commit()
+    return {"ok": True, "to": user.email}
+
+
+@router.post("/mail/sync")
+def mail_sync(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Check the connected mailbox for replies now (it is also checked every few minutes)."""
+    from ..runtime.inbox import InboxError, inbox_config, sync_org
+    org = db.get(Organization, user.org_id)
+    if inbox_config(org.settings or {}) is None:
+        raise HTTPException(409, "Turn on “Read replies from this mailbox” and save a username and app password first.")
+    try:
+        result = sync_org(db, org)
+    except InboxError as exc:
+        raise HTTPException(502, str(exc))
+    audit(db, org.id, user.name, "mail.synced", "organization", org.id,
+          f"Checked the mailbox: {result['replies']} replies, {result['bounces']} bounces")
+    db.commit()
+    return result
+
+
+@router.get("/usage")
+def usage_get(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    from ..plans import PLANS, plan_of, usage
+    org = db.get(Organization, user.org_id)
+    return {"plan": plan_of(org), "usage": usage(db, org), "plans": [{"id": k, **v} for k, v in PLANS.items()],
+            "billing": "test"}  # no payment provider keys yet: plan changes are free and labelled test mode
+
+
+class PlanIn(BaseModel):
+    plan: str = Field(pattern="^(free|team|business)$")
+
+
+@router.patch("/plan")
+def plan_change(body: PlanIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Switch plan. Until billing keys are added this is test mode: no payment is taken."""
+    from ..plans import PLANS
+    org = db.get(Organization, user.org_id)
+    before = org.plan
+    org.plan = body.plan
+    st = dict(org.settings or {})
+    if not PLANS[body.plan]["real_email"] and (st.get("smtp") or {}).get("enabled"):
+        st["smtp"] = {**st["smtp"], "enabled": False}  # the new plan doesn't include real email
+        org.settings = st
+    audit(db, org.id, user.name, "plan.changed", "organization", org.id,
+          f"Plan changed from {PLANS.get(before, {}).get('label', before)} to {PLANS[body.plan]['label']} (test mode)")
+    db.commit()
+    return usage_get(user, db)
+
+
+@router.get("/admin/backups")
+def backups_list(user: User = Depends(require_admin)):
+    from .. import backup
+    return {"backups": backup.list_backups(), "keep": backup.KEEP,
+            "nightly": os.getenv("AGENTJERRY_BACKUPS", "1") == "1" and config.SCHEDULER_ENABLED}
+
+
+@router.post("/admin/backups")
+def backups_create(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from .. import backup
+    try:
+        path = backup.create()
+    except backup.BackupError as exc:
+        raise HTTPException(502, str(exc))
+    audit(db, user.org_id, user.name, "backup.created", "organization", user.org_id, f"Backed up the server ({path.name})")
+    db.commit()
+    return backups_list(user)
 
 
 @router.get("/samples/{name}")
@@ -670,8 +998,12 @@ def sample_download(name: str, user: User = Depends(current_user)):
 
 
 @router.post("/demo/reset")
-def demo_reset(user: User = Depends(require_admin)):
+def demo_reset(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     from ..seed import reset_demo
+    # end this request's own transaction first: on PostgreSQL, dropping the tables waits for
+    # every open transaction, including the one that just checked who is signed in
+    db.rollback()
+    db.close()
     reset_demo()
     return {"ok": True}
 
@@ -708,6 +1040,8 @@ def outbox_simulate_reply(msg_id: str, body: SimReplyIn, user: User = Depends(cu
     m = db.get(OutboxMessage, msg_id)
     if not m or m.org_id != user.org_id:
         raise HTTPException(404, "Message not found.")
+    if m.transport != "sandbox":
+        raise HTTPException(409, "This email went to a real inbox, so its replies come from your mailbox, not a simulation.")
     org = db.get(Organization, user.org_id)
     rep = R.record_reply(db, org, m.to, body.body, from_name=m.to_name, outbox_id=m.id, actor=f"{m.to_name or m.to} (sandbox reply)")
     db.commit()
@@ -741,7 +1075,7 @@ class RespondIn(BaseModel):
 
 @router.post("/replies/{rid}/respond")
 def reply_respond(rid: str, body: RespondIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    from ..tools.email_transport import DeliveryError, deliver
+    from ..tools.email_transport import DeliveryError, deliver, new_message_id
     rep = db.get(Reply, rid)
     if not rep or rep.org_id != user.org_id:
         raise HTTPException(404, "Reply not found.")
@@ -751,10 +1085,15 @@ def reply_respond(rid: str, body: RespondIn, user: User = Depends(current_user),
         raise HTTPException(409, "This person is on the do-not-contact list.")
     org = db.get(Organization, user.org_id)
     try:
-        transport = deliver(org.settings or {}, rep.from_email, rep.from_name, body.subject, body.body)
+        original = db.get(OutboxMessage, rep.outbox_id) if rep.outbox_id else None
+        refs = [x for x in ((original.message_id if original else None), rep.provider_message_id) if x]
+        mid = new_message_id(org.settings or {})
+        transport = deliver(org.settings or {}, rep.from_email, rep.from_name, body.subject, body.body,
+                            message_id=mid, references=refs or None)
     except DeliveryError as exc:
         raise HTTPException(502, f"Couldn’t send: {exc}")
     m = OutboxMessage(org_id=org.id, agent_id=rep.agent_id or "", execution_id="manual", idempotency_key=f"reply:{rep.id}",
+                      message_id=mid,
                       to=rep.from_email, to_name=rep.from_name, subject=body.subject, body=body.body, transport=transport,
                       approved_by=user.id, touch=0)
     db.add(m)
@@ -853,9 +1192,13 @@ def file_replace(file_id: str, file: UploadFile = File(...), user: User = Depend
         raise HTTPException(415, f"Upload a .{f.kind} file to replace {f.name}.")
     try:
         cols, rows = read_table(dest, ext)
+        _check_table_size(cols, rows)
     except SpreadsheetError as exc:
         dest.unlink(missing_ok=True)
         raise HTTPException(422, str(exc))
+    except HTTPException:
+        dest.unlink(missing_ok=True)
+        raise
     v = write_new_version(db, f, cols, rows, source="upload", created_by=user.name, note=f"Uploaded {name}")
     dest.unlink(missing_ok=True)
     audit(db, user.org_id, user.name, "file.replaced", "file", f.id, f"Uploaded version {v} of {f.name} ({len(rows)} rows)")

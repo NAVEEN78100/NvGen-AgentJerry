@@ -80,7 +80,9 @@ def validate(steps: list[dict[str, Any]], req: dict[str, Any], policy: dict[str,
             order_issues.append("memory is updated before emails are sent")
     checks.append(_check("order", "Nothing is sent before it’s written and checked",
                          "fail" if order_issues else "pass",
-                         "; ".join(order_issues).capitalize() if order_issues else "Draft → check → send order is correct."))
+                         "; ".join(order_issues).capitalize() if order_issues else
+                         "This agent sends nothing." if "email.send" not in tools_in_order else
+                         "Draft → check → send order is correct."))
 
     # 6. safety: sensitive actions gated by approval when policy/requirement says so
     approval_needed = req.get("approval", {}).get("required", True)
@@ -90,7 +92,12 @@ def validate(steps: list[dict[str, Any]], req: dict[str, Any], policy: dict[str,
             has_gate = "approval.request" in tools_in_order[:i]
             if approval_needed and not has_gate:
                 gate_issues.append(f"“{s['label']}” runs without an approval step")
-    if gate_issues:
+    if req.get("pattern") == "analysis":
+        sends = [s["label"] for s in steps if "email.send" == s["tool"] or TOOLS.get(s["tool"], None) and TOOLS[s["tool"]].sensitive]
+        checks.append(_check("safety", "Sensitive actions wait for approval", "fail" if sends else "pass",
+                             "An analysis agent must not send anything: " + ", ".join(sends) if sends else
+                             "Read-only: this agent never sends anything."))
+    elif gate_issues:
         checks.append(_check("safety", "Sensitive actions wait for approval", "fail", "; ".join(gate_issues)))
     elif approval_needed:
         checks.append(_check("safety", "Sensitive actions wait for approval", "pass",
@@ -139,6 +146,13 @@ def validate(steps: list[dict[str, Any]], req: dict[str, Any], policy: dict[str,
                              "warn" if rc > cap else "pass",
                              f"The file has {rc} rows; runs stop at {cap} emails." if rc > cap else
                              f"The file has {rc} rows — within the {cap}-email limit."))
+
+    # 10. analysis agents show their result and look for related files
+    if req.get("pattern") == "analysis":
+        ok = "data.analyze" in tools_in_order and "search.recommend" in tools_in_order
+        checks.append(_check("result", "Shows the result as a CSV preview", "pass" if ok else "fail",
+                             "The analysis result and related-file recommendations appear on the run page." if ok else
+                             "The analysis or recommendation step is missing."))
 
     status = "fail" if any(c["status"] == "fail" for c in checks) else (
         "warn" if any(c["status"] == "warn" for c in checks) else "pass")

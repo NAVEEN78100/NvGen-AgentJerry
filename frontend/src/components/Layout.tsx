@@ -1,24 +1,26 @@
 import clsx from 'clsx'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  Activity, Bell, Bot, BookOpen, Check, Cpu, Database, Hourglass, Inbox, BarChart3, Gauge, LayoutGrid, Search, LogOut, MailOpen, Menu, Play, Plus, Users,
+  Activity, Bell, Bot, BookOpen, Check, Cpu, Database, Hourglass, Inbox, BarChart3, Gauge, LayoutGrid, Search, LogOut, Monitor, Moon, Sun, MailOpen, Menu, Play, Plus, Users,
   Send, Settings, X, XCircle,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Spinner } from './ui'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { CommandPalette, useCommandPalette } from './CommandPalette'
 import { useAuth } from '../lib/auth'
 import { timeAgo } from '../lib/format'
 import { useApi } from '../lib/hooks'
+import { getTheme, setTheme, THEMES, type Theme } from '../lib/theme'
 
 type Counts = { unread: number; items: { id: number; kind: string; title: string; body: string; link: string; read: boolean; at: string }[] }
 
 function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2.5 px-2" aria-label="AgentJerry home">
+    <Link to="/" className="flex items-center gap-2.5 px-2" aria-label="NvGen-AgentJerry home">
       <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="9" fill="#26337A" /><path d="M11 9.5h10v2.6h-3.4v8.1c0 2.9-1.7 4.6-4.6 4.6-1 0-1.9-.2-2.6-.5l.5-2.5c.5.2 1 .3 1.6.3 1.2 0 1.8-.7 1.8-2.1v-7.9H11z" fill="#fff" /><circle cx="23" cy="21.5" r="2.3" fill="#F5B83D" /></svg>
-      <span className="font-display text-[18px] font-semibold tracking-tight">AgentJerry</span>
+      <span className="font-display text-[18px] font-semibold tracking-tight">NvGen-AgentJerry</span>
     </Link>
   )
 }
@@ -72,8 +74,9 @@ function Sidebar({ pending, replies, onNavigate }: { pending: number; replies: n
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[13px] font-semibold truncate">{user?.name}</div>
-            <div className="text-2xs text-ink-3 truncate">{user?.title} · {org?.name}</div>
+            <div className="text-2xs text-ink-3 truncate">{[user?.title, org?.name].filter(Boolean).join(" · ")}</div>
           </div>
+          <ThemeButton />
           <button className="btn-ghost btn-sm !px-1.5" onClick={logout} aria-label="Sign out" title="Sign out"><LogOut className="h-4 w-4" /></button>
         </div>
       </div>
@@ -138,9 +141,9 @@ export function EngineBadge() {
   const { engine } = useAuth()
   const on = engine?.enabled
   return (
-    <span title={on ? `Using ${engine?.model}` : 'Deterministic offline engine — works without internet. Add an API key to use Claude.'}
+    <span title={on ? `Using ${engine?.model}${engine?.provider === 'gemini' ? ' only for sentences the offline rules miss' : ''}` : 'Deterministic offline engine — works without internet. Add an API key to use AI.'}
       className="hidden sm:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-line bg-surface text-xs font-semibold text-ink-2">
-      <Cpu className="h-3.5 w-3.5" />{on ? 'Claude engine' : 'Offline engine'}
+      <Cpu className="h-3.5 w-3.5" />{!on ? 'Offline engine' : engine?.provider === 'gemini' ? 'Offline + Gemini' : 'Claude engine'}
       <span className={clsx('h-1.5 w-1.5 rounded-full', on ? 'bg-f-action' : 'bg-f-trigger')} />
     </span>
   )
@@ -188,8 +191,30 @@ export function Layout() {
       </header>
       <CommandPalette open={palette.open} onClose={() => palette.setOpen(false)} />
       <main className="px-4 sm:px-6 lg:px-8 py-6 lg:py-8 max-w-[1320px]">
-        <Outlet />
+        <Suspense fallback={<div className="min-h-[50vh] grid place-items-center"><Spinner className="h-6 w-6 text-ink-3" /></div>}><Outlet /></Suspense>
       </main>
     </div>
+  )
+}
+
+const THEME_LABEL: Record<Theme, string> = { system: 'System theme', light: 'Light theme', dark: 'Dark theme' }
+
+function ThemeButton() {
+  const [theme, setThemeState] = useState<Theme>(getTheme())
+  useEffect(() => {  // the account's saved choice wins on a new device
+    api<{ theme?: Theme | null }>('/me/prefs').then(p => {
+      if (p.theme && p.theme !== getTheme()) { setTheme(p.theme); setThemeState(p.theme) }
+    }).catch(() => undefined)
+  }, [])
+  const next = () => {
+    const t = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]
+    setTheme(t); setThemeState(t)
+    api('/me/prefs', { method: 'PATCH', body: { theme: t } }).catch(() => undefined)
+  }
+  const Icon = theme === 'dark' ? Moon : theme === 'light' ? Sun : Monitor
+  return (
+    <button className="btn-ghost btn-sm !px-1.5" onClick={next} aria-label={`${THEME_LABEL[theme]}. Change theme`} title={`${THEME_LABEL[theme]} (click to change)`}>
+      <Icon className="h-4 w-4" />
+    </button>
   )
 }

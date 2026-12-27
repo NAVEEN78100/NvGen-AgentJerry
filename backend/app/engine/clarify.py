@@ -24,6 +24,7 @@ PURPOSE_NOUN = {
     "thank_you": "thank-you notes",
     "custom": "emails",
     "report": "summary report",
+    "analysis": "analysis",
 }
 
 MEMORY_POLICY = {
@@ -37,6 +38,7 @@ MEMORY_POLICY = {
 }
 
 DEFAULT_ENTITY = {
+    "analysis": {"singular": "record", "plural": "records"},
     "follow_up": {"singular": "lead", "plural": "leads"},
     "payment_reminder": {"singular": "invoice", "plural": "invoices"},
     "interview_invite": {"singular": "candidate", "plural": "candidates"},
@@ -174,7 +176,7 @@ def build_requirement(parsed: dict[str, Any], answers: dict[str, Any], ctx: Cont
     req: dict[str, Any] = {}
     purpose = answers.get("purpose") or parsed.get("purpose") or prev.get("purpose")
     req["purpose"] = purpose
-    req["pattern"] = "report" if purpose == "report" else ("outreach" if purpose else None)
+    req["pattern"] = "report" if purpose == "report" else "analysis" if purpose == "analysis" else ("outreach" if purpose else None)
     if answers.get("purpose") and not parsed.get("entity"):
         req["entity"] = DEFAULT_ENTITY.get(purpose, {"singular": "contact", "plural": "contacts"})
     else:
@@ -198,6 +200,9 @@ def build_requirement(parsed: dict[str, Any], answers: dict[str, Any], ctx: Cont
             tr["time"] = "09:00"
             assumptions.append("Runs at 9:00 AM (no time was mentioned)")
     req["trigger"] = tr if tr.get("type") else None
+    if req["pattern"] == "analysis" and req["trigger"] is None:
+        req["trigger"] = {"type": "manual"}  # a read-only analysis needs no schedule question
+        assumptions.append("Runs when you click Run (no schedule was mentioned)")
 
     # ---- data source ----
     source = dict(parsed.get("source") or {})
@@ -263,7 +268,7 @@ def build_requirement(parsed: dict[str, Any], answers: dict[str, Any], ctx: Cont
         if req["pattern"] == "outreach":
             assumptions.append(f"Writes in a {tone} tone")
     sender = answers.get("sender") or parsed.get("sender") or (prev.get("message") or {}).get("sender") or ctx.user_name
-    if req["pattern"] and not (answers.get("sender") or parsed.get("sender")):
+    if req["pattern"] in ("outreach", "report") and not (answers.get("sender") or parsed.get("sender")):
         assumptions.append(f"Signs emails as {sender}, {ctx.org_name}")
     req["message"] = {"purpose": purpose, "noun": PURPOSE_NOUN.get(purpose or "custom", "emails"),
                       "tone": tone, "sender": sender, "company": ctx.org_name,
@@ -271,7 +276,13 @@ def build_requirement(parsed: dict[str, Any], answers: dict[str, Any], ctx: Cont
                       "instructions": answers.get("instructions") or (prev.get("message") or {}).get("instructions") or ""}
 
     # ---- recipients ----
-    if req["pattern"] == "report":
+    if req["pattern"] == "analysis":
+        req["recipient"] = {"mode": "none", "email": None}
+        from ..runtime.recommend import suggest_prompt
+        status_like = roles.get("status") or roles.get("owner") or roles.get("source") or roles.get("industry")
+        req["analysis"] = {"group_by": status_like, "sum": roles.get("amount"),
+                           "search_prompt": suggest_prompt(req["source"].get("file_name"), columns, roles, req["entity"]) if chosen else None}
+    elif req["pattern"] == "report":
         to = answers.get("report_to") or parsed.get("fixed_email") or (prev.get("recipient") or {}).get("email")
         req["recipient"] = {"mode": "fixed", "email": to, "role": parsed.get("report_to_role")}
         sum_col = roles.get("amount")
@@ -281,16 +292,20 @@ def build_requirement(parsed: dict[str, Any], answers: dict[str, Any], ctx: Cont
         req["recipient"] = {"mode": "per_row", "column": roles.get("email"), "name_column": roles.get("name") or roles.get("first_name")}
 
     # ---- approval / safety ----
-    external = True
+    external = req["pattern"] != "analysis"
     if req["pattern"] == "report" and req["recipient"].get("email"):
         external = not req["recipient"]["email"].lower().endswith("@" + ctx.org_domain.lower())
     policy_requires = ctx.policy.get("require_approval_external", True) if external else ctx.policy.get("require_approval_internal", False)
+    if req["pattern"] == "analysis":
+        policy_requires = False  # nothing is sent, so there is nothing to approve
     explicit = answers.get("approval")
     if explicit is None:
         explicit = parsed.get("approval_explicit")
     elif isinstance(explicit, str):
         explicit = explicit == "review"
     required = bool(policy_requires or explicit is True or (explicit is None and req["pattern"] == "outreach"))
+    if req["pattern"] == "analysis":
+        required, explicit = False, None
     req["approval"] = {
         "required": required,
         "explicit": explicit,
@@ -300,6 +315,7 @@ def build_requirement(parsed: dict[str, Any], answers: dict[str, Any], ctx: Cont
                    f"{ctx.org_name}." if policy_requires and external else
                    "You asked to review before anything is sent." if explicit else
                    "Emails go to real people, so Jerry asks before sending." if required else
+                   "Read-only: this agent never sends anything, so no approval is needed." if req["pattern"] == "analysis" else
                    "Internal report — sends without approval."),
     }
     if required and explicit is not True and policy_requires:
@@ -383,6 +399,10 @@ def make_name(req: dict) -> str:
         prefix = "Monthly "
     ent = req["entity"]["singular"]
     p = req.get("purpose")
+    if p == "analysis":
+        stem = (req.get("source") or {}).get("file_name")
+        base = re.sub(r"[_-]+", " ", stem.rsplit(".", 1)[0]).strip() if stem else ent
+        return f"{prefix}{base} analysis".strip().capitalize() if not prefix else f"{prefix}{base} analysis"
     if p == "report":
         return f"{prefix}{ent} report".strip().capitalize() if not prefix else f"{prefix}{ent} report"
     noun = {"follow_up": "follow-ups", "payment_reminder": "payment reminders", "interview_invite": "interview invites",
@@ -401,6 +421,9 @@ def make_goal(req: dict) -> str:
     when = trigger_label(req.get("trigger")).replace("Runs when you click Run", "When you run it")
     if (req.get("trigger") or {}).get("type") == "file_updated":
         when = f"Whenever {req['source'].get('file_name') or 'the spreadsheet'} is updated"
+    if req.get("pattern") == "analysis":
+        return (f"{when}, read {src}, analyse it and show the result as a CSV preview, "
+                "then recommend related CSV files you uploaded earlier. Nothing is sent.")
     if req.get("pattern") == "report":
         to = req["recipient"].get("email") or "the recipient you choose"
         return f"{when}, read {src}, summarise your {ent} and email the report to {to}."
@@ -431,6 +454,7 @@ def checklist(req: dict, ctx: Context) -> list[dict[str, Any]]:
                          {"value": "payment_reminder", "label": "Remind about overdue invoices", "hint": "Finance"},
                          {"value": "interview_invite", "label": "Invite shortlisted candidates", "hint": "HR"},
                          {"value": "report", "label": "Email a summary report", "hint": "Any team"},
+                         {"value": "analysis", "label": "Analyse a spreadsheet", "hint": "Result shown on screen"},
                      ]))
         return qs
 

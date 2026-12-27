@@ -165,7 +165,7 @@ function Blueprint({ agent, onTest, testing, onRename }: { agent: Agent; onTest:
         </div>
         {req.purpose && (
           <div className="mt-3.5 flex flex-wrap gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg font-semibold" style={{ background: BG.trigger, color: '#8A5D00' }}><Radio className="h-3.5 w-3.5" />{agent.trigger_label}</span>
+            <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg font-semibold" style={{ background: BG.trigger, color: HEX.trigger }}><Radio className="h-3.5 w-3.5" />{agent.trigger_label}</span>
             {agent.source_file && <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg font-semibold" style={{ background: BG.data, color: HEX.data }}><FileSpreadsheet className="h-3.5 w-3.5" />{agent.source_file}</span>}
             <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg font-semibold" style={{ background: BG.approval, color: HEX.approval }}><ShieldCheck className="h-3.5 w-3.5" />{agent.approval_required ? 'You approve before sending' : 'Sends automatically'}</span>
           </div>

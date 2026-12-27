@@ -52,7 +52,20 @@ def test_auto_pause_after_three_failures(client, auth):
 
 def test_engine_quality_regression(client, auth):
     r = client.get("/api/quality", headers=auth).json()
-    assert r["cases"] >= 40
-    assert r["field_accuracy"] >= 0.97, [c for c in r["results"] if not c["ok"]]
+    assert r["cases"] >= 100
+    assert r["field_accuracy"] >= 0.99, [c for c in r["results"] if not c["ok"]]
     purpose = next(f for f in r["per_field"] if f["field"] == "purpose")
     assert purpose["accuracy"] == 1.0
+    # threshold sits just below the current held-out score (98.6%), never tuned against
+    held = r["held_out"]
+    assert held["cases"] >= 20
+    assert held["field_accuracy"] >= 0.98, [c for c in held["results"] if not c["ok"]]
+
+
+def test_round2_phrasing(client, auth):
+    from app.engine.understand import understand
+    assert understand("email the hot ones from the leads tracker")["filter_word"] == "hot"
+    assert understand("Nudge clients with overdue invoices every Monday")["purpose"] == "payment_reminder"
+    assert understand("Nudge cold leads every Wednesday")["purpose"] == "follow_up"
+    seq = understand("Follow up with new leads; if they don't revert within 4 days, follow up again")["sequence"]
+    assert seq and seq["after_days"] == 4

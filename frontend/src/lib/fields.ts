@@ -20,12 +20,9 @@ export const CATEGORY_FIELD: Record<string, FieldKey> = {
   safety: 'approval', approval: 'approval', action: 'output', output: 'output',
 }
 
-export const HEX: Record<FieldKey, string> = {
-  trigger: '#C98A0B', data: '#2C7BD6', audience: '#7656E3', action: '#178A63',
-  approval: '#D2405A', knowledge: '#13899A', memory: '#A0458B', output: '#C4612A',
-}
+/** Field colours for inline styles; they follow the light/dark theme. */
+export const HEX: Record<FieldKey, string> = Object.fromEntries(
+  (Object.keys(FIELD) as FieldKey[]).map(k => [k, `rgb(var(--f-${k}))`])) as Record<FieldKey, string>
 
-export const BG: Record<FieldKey, string> = {
-  trigger: '#FFF2D6', data: '#E2EEFD', audience: '#EEE9FF', action: '#DDF4EA',
-  approval: '#FFE6EA', knowledge: '#DBF3F5', memory: '#F9E4F3', output: '#FCE9DC',
-}
+export const BG: Record<FieldKey, string> = Object.fromEntries(
+  (Object.keys(FIELD) as FieldKey[]).map(k => [k, `rgb(var(--f-${k}bg))`])) as Record<FieldKey, string>

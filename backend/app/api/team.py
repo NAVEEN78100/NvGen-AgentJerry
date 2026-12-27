@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Agent, Approval, User
-from ..security import audit, current_user, hash_password, require_admin, verify_password
+from ..security import audit, current_user, hash_password, password_problem, require_admin, verify_password
 from ..tools.spreadsheet import EMAIL_RE
 from . import serialize as S
 
@@ -43,6 +43,9 @@ class MemberIn(BaseModel):
 
 @router.post("/team")
 def team_add(body: MemberIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from ..models import Organization
+    from ..plans import check_new_seat
+    check_new_seat(db, db.get(Organization, user.org_id))
     email = body.email.strip().lower()
     if not EMAIL_RE.match(email):
         raise HTTPException(422, "Enter a valid email address.")
@@ -80,13 +83,16 @@ def team_role(member_id: str, body: RoleIn, user: User = Depends(require_admin),
 
 class PasswordIn(BaseModel):
     current: str
-    new: str = Field(min_length=8, max_length=200)
+    new: str = Field(max_length=200)
 
 
 @router.post("/auth/password")
 def change_password(body: PasswordIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     if not verify_password(body.current, user.password_hash):
         raise HTTPException(403, "Your current password is incorrect.")
+    problem = password_problem(body.new, user.email)
+    if problem:
+        raise HTTPException(422, problem)
     user.password_hash = hash_password(body.new)
     audit(db, user.org_id, user.name, "auth.password", "user", user.id, "Changed password")
     db.commit()

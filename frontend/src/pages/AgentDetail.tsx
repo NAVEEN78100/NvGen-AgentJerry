@@ -105,9 +105,9 @@ export function AgentDetail() {
       <div className="mt-6">
         <Tabs value={tab} onChange={setTab} items={[
           { value: 'overview', label: 'Overview' },
-          { value: 'insights', label: 'Insights' },
+          ...(a.requirement?.pattern === 'analysis' ? [] : [{ value: 'insights' as const, label: 'Insights' }]),
           { value: 'runs', label: 'Runs', count: runs.data?.length },
-          { value: 'memory', label: 'Memory', count: mem.data?.length },
+          ...(a.requirement?.pattern === 'analysis' ? [] : [{ value: 'memory' as const, label: 'Memory', count: mem.data?.length }]),
           { value: 'versions', label: 'Versions', count: versions.data?.length },
         ]} />
       </div>
@@ -121,6 +121,18 @@ export function AgentDetail() {
                 <AnnotatedText text={prompt.text} spans={prompt.spans || []} size="md" animate={false} />
               </div>
             )}
+            {a.requirement?.pattern === 'analysis' && (() => {
+              const last = runs.data?.find(r => r.status === 'completed')
+              return (
+                <div className="card p-5">
+                  <div className="text-2xs font-semibold text-ink-3 mb-1.5">Latest result</div>
+                  {last
+                    ? <><p className="text-[13.5px]">{last.summary?.headline}</p><Link to={`/agents/${a.id}/runs/${last.id}`} className="mt-2 inline-block text-[13px] font-semibold text-brand hover:underline">Open the CSV preview and recommended files</Link></>
+                    : <p className="text-[13.5px] text-ink-2">Run a test to see the analysis as a CSV preview, with recommended files and an editable search prompt.</p>}
+                  {a.search_prompt && <p className="mt-3 text-xs text-ink-3"><span className="font-semibold text-ink-2">Search prompt{a.search_prompt.edited ? ' (edited)' : ''}:</span> {a.search_prompt.current}</p>}
+                </div>
+              )
+            })()}
             <div className="card divide-y divide-line">
               {a.fields.map(f => (
                 <div key={f.label} className="flex items-start gap-3 px-5 py-3">

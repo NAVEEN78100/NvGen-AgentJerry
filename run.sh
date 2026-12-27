@@ -11,7 +11,7 @@ if [ ! -f backend/static/index.html ] && command -v npm >/dev/null; then
 fi
 cd backend
 echo ""
-echo "  AgentJerry is starting on http://localhost:8000"
-echo "  Sign in: priya@brightpath.example / demo1234"
+echo "  NvGen-AgentJerry is starting on http://localhost:8000"
+echo "  Sign in: naveen@brightpath.example / demo1234"
 echo ""
 exec python -m uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}

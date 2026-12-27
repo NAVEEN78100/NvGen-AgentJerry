@@ -40,7 +40,7 @@ export function Knowledge() {
   return (
     <div>
       <PageHeader title="Knowledge" subtitle="Documents agents look things up in before they write, so every email uses your real facts — prices, policies, product details — instead of generic text."
-        actions={<><input ref={ref} type="file" accept=".pdf,.txt,.md" className="hidden" onChange={e => { e.target.files?.[0] && upload(e.target.files[0]); e.target.value = '' }} />
+        actions={<><input ref={ref} type="file" accept=".pdf,.docx,.txt,.md" className="hidden" onChange={e => { e.target.files?.[0] && upload(e.target.files[0]); e.target.value = '' }} />
           <button className="btn-primary" onClick={() => ref.current?.click()} disabled={uploading}>{uploading ? <Spinner /> : <Upload className="h-4 w-4" />}Add document</button></>} />
 
       <form onSubmit={search} className="card p-1.5 pl-3.5 flex items-center gap-2">
@@ -64,7 +64,7 @@ export function Knowledge() {
       <h2 className="mt-8 mb-3 text-[15px] font-semibold">Documents</h2>
       {list.error && <ErrorNote message={list.error} onRetry={list.reload} />}
       {!list.data && !list.error && <Skeleton className="h-40" />}
-      {list.data && !list.data.length && <div className="card"><EmptyState icon={<BookOpen className="h-5 w-5" />} title="No documents yet" body="Add a product brief, price list or policy (PDF, TXT or Markdown)." /></div>}
+      {list.data && !list.data.length && <div className="card"><EmptyState icon={<BookOpen className="h-5 w-5" />} title="No documents yet" body="Add a product brief, price list or policy (PDF, Word, TXT or Markdown)." /></div>}
       <div className="grid gap-3 md:grid-cols-3">
         {list.data?.map(d => (
           <div key={d.id} className="card p-4">
